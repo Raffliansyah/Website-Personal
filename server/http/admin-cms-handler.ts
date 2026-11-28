@@ -14,15 +14,23 @@ const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 type Route = Readonly<{ allowed: readonly string[]; name: string }>
 
 function resolveRoute(path: string): Route | undefined {
+  const assetAction = /^\/api\/admin\/v1\/cms\/assets\/(list|begin|finish|change|attach|cv-history|cv-create|cv-publish)$/.exec(path)
+  if (assetAction) return { allowed: [assetAction[1] === 'cv-history' ? 'GET' : 'POST'], name: `assets-${assetAction[1]}` }
+  if (path === `${prefix}/import`) return { allowed: ['POST'], name: 'import' }
   if (path === `${prefix}/dashboard`) return { allowed: ['GET'], name: 'dashboard' }
   if (path === `${prefix}/content/reorder`) return { allowed: ['POST'], name: 'content-reorder' }
   if (path === `${prefix}/profile`) return { allowed: ['GET', 'POST', 'PATCH'], name: 'profile' }
   if (path === `${prefix}/security`) return { allowed: ['GET'], name: 'security' }
 
+  const listPage = new RegExp(`^${prefix}/content/([a-z_]+)/page/([1-9][0-9]{0,2})$`).exec(path)
+  if (listPage && kinds.has(listPage[1]) && Number(listPage[2]) <= 101) {
+    return { allowed: ['GET'], name: `content-${listPage[1]}` }
+  }
+
   const content = new RegExp(`^${prefix}/content/([a-z_]+)(?:/(${uuid})(?:/(history|preview|publish|unpublish|archive|restore|start|reorder))?)?$`).exec(path)
   if (content && kinds.has(content[1])) {
     if (!content[2]) return { allowed: ['GET', 'POST'], name: `content-${content[1]}` }
-    if (!content[3]) return { allowed: ['GET', 'PATCH', 'DELETE'], name: `content-${content[1]}-item` }
+    if (!content[3]) return { allowed: ['GET', 'PATCH'], name: `content-${content[1]}-item` }
     if (content[3] === 'history') return { allowed: ['GET'], name: 'content-history' }
     return { allowed: ['POST'], name: `content-${content[3]}` }
   }
@@ -82,7 +90,7 @@ export function createAdminCmsHandler(log: (record: Readonly<{
     } catch (cause) {
       const sqlCode = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined
       const error = cause instanceof HttpError ? cause : new HttpError(sqlCode === '42501' || (cause instanceof SupabaseAuthProviderError && cause.kind === 'credentials_rejected') ? 'AUTH_REJECTED'
-        : sqlCode === 'P0001' || sqlCode === '23505' ? 'CONFLICT'
+        : sqlCode === 'P0001' || sqlCode === '23505' || sqlCode === '23514' || sqlCode === '40001' ? 'CONFLICT'
           : sqlCode === '22023' ? 'INVALID_REQUEST' : 'CMS_UNAVAILABLE')
       status = error.status
       errorCode = error.code

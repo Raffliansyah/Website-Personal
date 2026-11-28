@@ -10,6 +10,8 @@ DECLARE
     allowed_columns text[];
     expected_policy text;
     cms_installed boolean := to_regprocedure('api.content_mutate(text,uuid,bytea,uuid,uuid,bytea,timestamp with time zone,timestamp with time zone,uuid,text,uuid,text,uuid,bigint,bigint,integer,integer,jsonb)') IS NOT NULL;
+    import_ledger oid := to_regclass('private.portfolio_import');
+    runtime_installed boolean := to_regprocedure('api.asset_upload_begin(uuid,bytea,text,text,text,bigint)') IS NOT NULL;
     roles text[] := ARRAY['projection_login','cms_operation_login','auth_session_login',
         'portfolio_cms_owner','portfolio_projection_owner','portfolio_auth_owner'];
 BEGIN
@@ -17,9 +19,30 @@ BEGIN
             (rolcanlogin OR rolinherit OR rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))<>6
         OR EXISTS (SELECT FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member WHERE r.rolname=ANY(roles))
         OR (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname IN ('private','cms','api') AND relkind='r' AND relrowsecurity AND relforcerowsecurity)<>13
+            WHERE n.nspname IN ('private','cms','api') AND relkind='r' AND relrowsecurity AND relforcerowsecurity) <> (CASE WHEN import_ledger IS NULL THEN 13 ELSE 14 END)
+        OR (import_ledger IS NOT NULL AND EXISTS (SELECT FROM unnest(roles) AS r(name)
+            WHERE r.name <> 'portfolio_cms_owner' AND has_table_privilege(r.name, import_ledger, 'SELECT,INSERT,UPDATE,DELETE')))
         OR to_regclass('cms.revision_link') IS NOT NULL THEN
         RAISE EXCEPTION 'Unexpected core privileges or table scope';
+    END IF;
+
+    IF runtime_installed THEN
+        FOREACH item IN ARRAY ARRAY['cms.media_asset','cms.revision_media','cms.cv_version','cms.cv_activation'] LOOP
+            FOREACH runtime IN ARRAY ARRAY['projection_login','cms_operation_login','auth_session_login','anon','authenticated','service_role'] LOOP
+                IF has_table_privilege(runtime,item,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                  OR has_any_column_privilege(runtime,item,'SELECT,INSERT,UPDATE,REFERENCES') THEN
+                    RAISE EXCEPTION 'Raw runtime asset access: % on %',runtime,item;
+                END IF;
+            END LOOP;
+        END LOOP;
+        IF has_function_privilege('projection_login','api.asset_admin_file(uuid,bytea,uuid)','EXECUTE')
+           OR has_function_privilege('anon','api.public_asset_index(text)','EXECUTE')
+           OR NOT has_function_privilege('cms_operation_login','api.asset_admin_file(uuid,bytea,uuid)','EXECUTE')
+           OR NOT has_function_privilege('projection_login','api.public_asset_index(text)','EXECUTE') THEN
+            RAISE EXCEPTION 'Unexpected media function privileges';
+        END IF;
+        RAISE NOTICE 'PASS media runtime role and raw storage boundaries';
+        RETURN;
     END IF;
 
     FOREACH item IN ARRAY ARRAY['cms.media_asset','cms.revision_media','cms.cv_version','cms.cv_activation'] LOOP

@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, CornerDownLeft, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { projects } from '../../data/projects';
+import { usePublishedProjects } from '../../data/published';
 import { useLocale } from '../../i18n/useLocale';
 import type { MessageKey } from '../../i18n/messages';
 
@@ -25,6 +25,7 @@ interface CommandPaletteProps {
 }
 
 export default function CommandPalette({ open, onClose, onOpen }: CommandPaletteProps) {
+  const projects = usePublishedProjects();
   const { t, locale } = useLocale();
   const navigate = useNavigate();
   const location = useLocation();
@@ -56,7 +57,7 @@ export default function CommandPalette({ open, onClose, onOpen }: CommandPalette
       keywords: project.technologies.join(' '),
       type: project.category === 'personal' ? t('personalProject') : t('professionalProject'),
     })),
-  ], [t]);
+  ], [projects, t]);
 
   const filteredCommands = commands.filter((command) =>
     `${command.label} ${command.keywords} ${command.type}`.toLocaleLowerCase(locale)

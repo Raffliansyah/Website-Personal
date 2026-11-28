@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import ProjectCard from '../components/projects/ProjectCard';
-import { projectFilters, projects } from '../data/projects';
+const projectFilters = ['personal', 'professional'] as const;
+import { usePublishedProjects } from '../data/published';
 import { useLocale } from '../i18n/useLocale';
 import type { MessageKey } from '../i18n/messages';
 
@@ -12,6 +13,7 @@ const filterLabels: Record<string, MessageKey> = {
 };
 
 export default function ProjectsPage() {
+  const projects = usePublishedProjects();
   const { locale, t } = useLocale();
   const [filter, setFilter] = useState<'all' | (typeof projectFilters)[number]>('all');
   const [query, setQuery] = useState('');
@@ -19,7 +21,7 @@ export default function ProjectsPage() {
     const categoryMatches = filter === 'all' || project.category === filter;
     const searchText = `${project.name} ${project.summary[locale]} ${project.technologies.join(' ')}`.toLocaleLowerCase(locale);
     return categoryMatches && searchText.includes(query.trim().toLocaleLowerCase(locale));
-  }), [filter, locale, query]);
+  }), [filter, locale, projects, query]);
 
   return (
     <div className="projects-page section-shell">

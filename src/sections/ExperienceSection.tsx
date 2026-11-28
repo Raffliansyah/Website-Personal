@@ -1,15 +1,19 @@
 import { m, useReducedMotion } from 'motion/react';
 import { ChevronDown, BriefcaseBusiness, Building2 } from 'lucide-react';
-import { experience } from '../data/experience';
+import { usePublishedExperience } from '../data/published';
 import { useLocale } from '../i18n/useLocale';
 import SectionHeading from '../components/layout/SectionHeading';
 import BrandIcon from '../components/ui/BrandIcon';
-import { projects } from '../data/projects';
+import { usePublishedProjects } from '../data/published';
 import { Link } from 'react-router';
 
 export default function ExperienceSection() {
+  const experience = usePublishedExperience();
+  const projects = usePublishedProjects();
   const { locale, t } = useLocale();
   const reduceMotion = useReducedMotion();
+
+  if (!experience.length) return null;
 
   return (
     <section aria-labelledby="experience-title" className="page-section experience-section section-shell" id="experience">

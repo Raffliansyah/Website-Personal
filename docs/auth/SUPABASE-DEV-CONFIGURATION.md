@@ -183,3 +183,28 @@ flows, durable sessions/rate limiting, CMS read/write, publication step-up,
 and owner provisioning are **NOT IMPLEMENTED/NOT VERIFIED**. The preflight and
 migration decision process are prepared, but hosted readiness remains
 **NO-GO**.
+
+## Published portfolio cutover
+
+The public app consumes the database projections for EN and ID. An empty or
+unavailable response does not restore older static content. The original
+content sources are inputs to the offline import tool.
+
+After approval, apply pending migration 010 once in the development environment.
+Generate the offline report and a reviewable manifest from the repository root.
+
+```powershell
+node --experimental-strip-types scripts/portfolio-import.mjs
+node --experimental-strip-types scripts/portfolio-import.mjs --out portfolio-import.local
+```
+
+Optionally pass `--inventory existing-source-keys.json` to model existing imports
+in the dry run. An omitted inventory models an empty target. Review the manifest
+before selecting it in **Portfolio Studio → Dashboard → Import portfolio drafts**.
+Imports are owner-only, idempotent by source key, and create private drafts.
+Publish approved records individually through the existing MFA flow. Review
+excluded confidential projects and certificates with missing issuers separately.
+
+Prepare and publish the required content in protected Preview before production
+review. Storage-backed attachments and CV activation require their own
+implementation and authorization gates.

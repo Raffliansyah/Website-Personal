@@ -2,13 +2,12 @@ import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { ArrowDownToLine, ArrowUpRight, ChevronLeft, ChevronRight, Expand, FileBadge, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { certifications as allCertifications } from '../../data/certifications';
+import { usePublishedCertifications } from '../../data/published';
 import type { Certification, CertificateAsset } from '../../data/certifications';
 import { useLocale } from '../../i18n/useLocale';
 
-const certifications = allCertifications.filter((item): item is Certification & { asset: CertificateAsset } => Boolean(item.asset));
-
 export default function CertificateViewer() {
+  const certifications = usePublishedCertifications().filter((item): item is Certification & { asset: CertificateAsset } => Boolean(item.asset));
   const { locale, t } = useLocale();
   const reduceMotion = useReducedMotion();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -151,7 +150,7 @@ export default function CertificateViewer() {
                   {certifications.length > 1 && <button aria-label={t('previous')} className="viewer-arrow" onClick={() => move(-1)} type="button"><ChevronLeft size={22} /></button>}
                   <AnimatePresence mode="wait">
                     <m.img
-                      alt={selected.title[locale]}
+                      alt={selected.asset.alt?.[locale] || selected.title[locale]}
                       animate={{ opacity: 1, scale: zoom }}
                       className="certificate-viewer-image"
                       exit={{ opacity: 0 }}
@@ -166,6 +165,7 @@ export default function CertificateViewer() {
               )}
             </div>
             <div className="certificate-viewer-footer">
+              {selected.asset.caption?.[locale] && <span>{selected.asset.caption[locale]}</span>}
               {selected.credentialId && <span>{selected.credentialId}</span>}
               {selected.verificationUrl && <a className="text-link" href={selected.verificationUrl} rel="noreferrer" target="_blank">{t('viewCertificate')} <ArrowUpRight size={15} /></a>}
               {selected.asset.downloadable && (

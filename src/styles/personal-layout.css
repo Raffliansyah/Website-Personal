@@ -96,6 +96,7 @@
 }
 .opening-portrait:hover img { scale: 1.025; }
 .opening-copy { grid-column: 2; min-width: 0; }
+.opening-copy:only-child { grid-column: 1 / -1; grid-row: 1; }
 .opening-identity { margin: 0; }
 .opening-identity .eyebrow { margin-bottom: .6rem; }
 .portfolio .opening-identity h1 {

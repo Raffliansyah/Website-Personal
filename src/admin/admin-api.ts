@@ -138,6 +138,18 @@ export function signOut(csrf: string) {
   return requestJson('/api/admin/v1/auth/logout', { method: 'POST', csrf, body: {} })
 }
 
+export function requestAssets(action: string, csrf: string, body?: unknown) {
+  return requestJson(`/api/admin/v1/cms/assets/${action}`, body === undefined ? {} : { method: 'POST', csrf, body })
+}
+
+export async function importCmsDraft(entry: unknown, csrf: string) {
+  const result = await requestJson('/api/admin/v1/cms/import', { method: 'POST', csrf, body: entry })
+  if (!isRecord(result) || (result.status !== 'created' && result.status !== 'skipped')) {
+    throw new AdminApiError('Invalid import result.', 502, 'INVALID_RESPONSE')
+  }
+  return result.status
+}
+
 export async function readCmsDashboard(): Promise<CmsDashboard> {
   const payload = await requestJson('/api/admin/v1/cms/dashboard')
   if (!isRecord(payload) || !isRecord(payload.counts) || !Array.isArray(payload.recentActivity) ||
@@ -158,12 +170,12 @@ export async function readCmsDashboard(): Promise<CmsDashboard> {
   }
 }
 
-export async function listCmsContent(kind: CmsContentKind): Promise<CmsListResult> {
+async function readCmsListPage(kind: CmsContentKind, page: number): Promise<CmsListResult> {
   const path = kind === 'profile'
     ? '/api/admin/v1/cms/profile'
     : kind === 'media' || kind === 'cv'
       ? `/api/admin/v1/cms/${kind}`
-      : `/api/admin/v1/cms/content/${kind}`
+      : `/api/admin/v1/cms/content/${kind}${page === 1 ? '' : `/page/${page}`}`
   const payload = await requestJson(path)
   if (!isRecord(payload) || !Array.isArray(payload.items) ||
       typeof payload.page !== 'number' || typeof payload.pageSize !== 'number' || typeof payload.total !== 'number') {
@@ -179,6 +191,18 @@ export async function listCmsContent(kind: CmsContentKind): Promise<CmsListResul
     pageSize: payload.pageSize,
     total: payload.total,
   }
+}
+
+export async function listCmsContent(kind: CmsContentKind): Promise<CmsListResult> {
+  const first = await readCmsListPage(kind, 1)
+  if (kind === 'profile' || kind === 'media' || kind === 'cv' || first.items.length >= first.total) return first
+  const pages = Math.min(101, Math.ceil(first.total / first.pageSize))
+  const items = [...first.items]
+  for (let page = 2; page <= pages; page++) {
+    const result = await readCmsListPage(kind, page)
+    items.push(...result.items)
+  }
+  return { ...first, items }
 }
 
 export async function readCmsContent(kind: CmsContentKind, id: string): Promise<CmsRecord> {

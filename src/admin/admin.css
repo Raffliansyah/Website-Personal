@@ -1485,3 +1485,32 @@
   border-color: rgb(245 158 11 / 25%);
   background: rgb(245 158 11 / 8%);
 }
+.admin-import-panel {
+  margin-block-start: 1rem;
+  min-width: 0;
+}
+
+.admin-import-panel input[type='file'] {
+  max-width: 100%;
+}
+
+.asset-upload, .asset-grid, .asset-list { display: grid; gap: 1rem; min-width: 0; }
+.asset-upload input[type='file'] { max-width: 100%; }
+.asset-list { margin: 0; padding: 0; list-style: none; }
+.asset-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+  padding: .85rem;
+  border-block-end: 1px solid var(--color-border);
+}
+.asset-list li > div { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.asset-list li > img { width: 4rem; height: 4rem; object-fit: cover; border-radius: .4rem; }
+.asset-list li p { margin: .25rem 0 0; }
+.asset-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.asset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 1rem; }
+.asset-grid > h2, .asset-grid > .asset-actions { grid-column: 1 / -1; }
+@media (max-width: 600px) {
+  .asset-grid { grid-template-columns: minmax(0, 1fr); }
+}

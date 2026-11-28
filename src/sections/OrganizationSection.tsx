@@ -1,12 +1,15 @@
 import { m, useReducedMotion } from 'motion/react';
 import { AudioLines, Image, Tent } from 'lucide-react';
-import { organizations } from '../data/organizations';
+import { usePublishedOrganizations } from '../data/published';
 import { useLocale } from '../i18n/useLocale';
 import SectionHeading from '../components/layout/SectionHeading';
 
 export default function OrganizationSection() {
+  const organizations = usePublishedOrganizations();
   const { locale, t } = useLocale();
   const reduceMotion = useReducedMotion();
+
+  if (!organizations.length) return null;
 
   return (
     <section aria-labelledby="community-title" className="page-section community-section section-shell" id="community">

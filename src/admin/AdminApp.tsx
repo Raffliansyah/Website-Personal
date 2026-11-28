@@ -12,6 +12,7 @@ import { useLocale } from '../i18n/useLocale'
 import { useTheme } from '../theme/ThemeContext'
 
 const AdminShell = lazy(() => import('./AdminShell'))
+const AssetPages = lazy(() => import('./AssetPages'))
 const AdminPages = lazy(() => import('./AdminPages'))
 
 function AdminSessionProvider({ children }: { children: ReactNode }) {
@@ -205,8 +206,8 @@ function AdminRoutes() {
         <Route element={<AdminPages page="certificates" />} path="certificates" />
         <Route element={<AdminPages page="organization" />} path="organization" />
         <Route element={<AdminPages page="contact" />} path="contact" />
-        <Route element={<AdminPages page="media" />} path="media" />
-        <Route element={<AdminPages page="cv" />} path="cv" />
+        <Route element={<AssetPages key="media" mode="media" />} path="media" />
+        <Route element={<AssetPages key="cv" mode="cv" />} path="cv" />
         <Route element={<AdminPages page="settings" />} path="settings" />
         <Route element={<AdminPages page="security" />} path="security" />
       </Route>

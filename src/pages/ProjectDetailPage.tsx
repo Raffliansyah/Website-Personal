@@ -1,16 +1,22 @@
 import { ArrowLeft, ArrowUpRight, LockKeyhole } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Link, useParams } from 'react-router';
-import { projects } from '../data/projects';
+import { usePortfolio, usePublishedProjects } from '../data/published';
 import { useLocale } from '../i18n/useLocale';
 import BrandIcon from '../components/ui/BrandIcon';
 import ProjectCover from '../components/projects/ProjectCover';
 const ProjectMediaGallery = lazy(() => import('../components/projects/ProjectMediaGallery'));
 
 export default function ProjectDetailPage() {
+  const projects = usePublishedProjects();
   const { slug } = useParams();
   const { locale, t } = useLocale();
   const project = projects.find((item) => item.slug === slug);
+  const { status } = usePortfolio();
+
+  if (status === 'loading' || status === 'unavailable') {
+    return <p className="section-shell" role="status">{status === 'loading' ? (locale === 'id' ? 'Memuat proyek…' : 'Loading projects…') : (locale === 'id' ? 'Proyek belum dapat dimuat.' : 'Projects are temporarily unavailable.')}</p>;
+  }
 
   if (!project) {
     return (
@@ -65,10 +71,10 @@ export default function ProjectDetailPage() {
           <ProjectMediaGallery media={project.media} />
         </Suspense>
       )}
-      {project.featureKeys.length > 0 && (
+      {(project.featureKeys.length > 0 || Boolean(project.features?.length)) && (
         <section aria-label={t('moneywiseFeatures')}>
           <div className="feature-pills">
-            {project.featureKeys.map(key => <span key={key}>{t(key)}</span>)}
+            {project.featureKeys.map(key => <span key={key}>{t(key)}</span>)}{project.features?.map(feature => <span key={feature}>{feature}</span>)}
           </div>
         </section>
       )}

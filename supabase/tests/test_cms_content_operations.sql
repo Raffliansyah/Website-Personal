@@ -227,6 +227,20 @@ BEGIN
         RAISE EXCEPTION 'Private asset catalog granted to public roles';
     END IF;
     RAISE NOTICE 'PASS owner-scoped Media/CV metadata and public denial';
+
+    unsafe_payload := '{"shared":{"category":"frontend"},"en":{"name":"Fixture skill"},"id":{"name":"Keahlian fixture"}}';
+    SET LOCAL SESSION AUTHORIZATION cms_operation_login;
+    result := api.import_portfolio_draft(parent,digest,'portfolio-v2:skill:fixture','skill',NULL,0,unsafe_payload);
+    IF result->>'status' IS DISTINCT FROM 'created' THEN RAISE EXCEPTION 'Import did not create a draft'; END IF;
+    result := api.import_portfolio_draft(parent,digest,'portfolio-v2:skill:fixture','skill',NULL,0,unsafe_payload);
+    IF result->>'status' IS DISTINCT FROM 'skipped' THEN RAISE EXCEPTION 'Import retry created another entry'; END IF;
+    RESET SESSION AUTHORIZATION;
+    SET LOCAL SESSION AUTHORIZATION projection_login;
+    IF jsonb_array_length(api.published_content('en')->'data') <> 0 THEN
+        RAISE EXCEPTION 'Imported drafts were publicly visible';
+    END IF;
+    RESET SESSION AUTHORIZATION;
+    RAISE NOTICE 'PASS import is draft-only and retry is idempotent';
 END
 $suite$;
 

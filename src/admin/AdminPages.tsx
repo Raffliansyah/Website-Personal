@@ -1,3 +1,4 @@
+import ImportDrafts from './ImportDrafts'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Activity, AlertCircle, ArrowDownWideNarrow, ArrowUpWideNarrow, BarChart3, Check,
@@ -7,7 +8,7 @@ import { Activity, AlertCircle, ArrowDownWideNarrow, ArrowUpWideNarrow, BarChart
 import { Link } from 'react-router'
 import { useLocale } from '../i18n/useLocale'
 import { useCmsDashboard } from './cms-dashboard-context'
-import { AdminApiError, listCmsContent, mutateCmsContent, readCmsContent } from './admin-api'
+import { listCmsContent, mutateCmsContent, readCmsContent } from './admin-api'
 import type { CmsContentKind, CmsRecord } from './admin-api'
 import { useAdminSession } from './admin-session'
 
@@ -475,12 +476,11 @@ function DashboardPage() {
             {[
               ['/admin/projects', t.quickAddProject],
               ['/admin/experience', t.quickAddExperience],
-              ['/admin/certificates', t.uploadCertificate],
-              ['/admin/media', t.uploadMedia],
-              ['/admin/cv', t.updateCv],
+              ['/admin/certificates', locale === 'id' ? 'Sertifikasi' : 'Certifications'],
+              ['/admin/media', t.media],
+              ['/admin/cv', 'CV'],
               ['/', t.previewSite],
             ].map(([to, label]) => <Link className="admin-quick-action" key={to + label} to={to}><span><Plus size={16} /></span>{label}<ChevronRight size={15} /></Link>)}
-            <button className="admin-quick-action is-disabled" disabled type="button"><span><UploadCloud size={16} /></span>{t.publish}<ChevronRight size={15} /></button>
           </div>
         </section>
         <div className="admin-dashboard-stack">
@@ -497,6 +497,7 @@ function DashboardPage() {
           </section>
         </div>
       </div>
+      <ImportDrafts onComplete={refresh} />
     </div>
   )
 }
@@ -554,7 +555,7 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
     const status = recordStatus(record)
     const matchesText = !query.trim() || title.includes(query.trim().toLocaleLowerCase()) ||
       record.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-    return matchesText && (statusFilter === 'all' || status === statusFilter)
+    return matchesText && (statusFilter === 'all' || status === statusFilter || (status === 'published-with-draft' && ['draft', 'published'].includes(statusFilter)))
   }).sort((left, right) => {
     const comparison = recordTitle(left, locale).localeCompare(recordTitle(right, locale))
     return descending ? -comparison : comparison
@@ -638,7 +639,7 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
       setToast(locale === 'id' ? 'Draf disimpan.' : 'Draft saved.')
       setRevision(value => value + 1)
     } catch (reason) {
-      setToast(reason instanceof AdminApiError && reason.code === 'AUTH_UNAVAILABLE' ? t.unavailable : t.loadFailed)
+      setToast(reason instanceof Error ? reason.message : t.loadFailed)
     }
     window.setTimeout(() => setToast(''), 4500)
   }
@@ -746,9 +747,9 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
                     </button>}
                   {page !== 'media' && page !== 'cv' && ['draft', 'published-with-draft'].includes(record.status ?? '') && <button className="admin-row-action"
                     onClick={() => setPublishTarget({ record, action: 'publish' })} type="button">{t.publish}</button>}
-                  {page !== 'profile' && page !== 'media' && page !== 'cv' && record.status === 'archived' &&
+                  {page !== 'profile' && page !== 'media' && page !== 'cv' && ['archived', 'unpublished'].includes(record.status ?? '') &&
                     <button className="admin-row-action" onClick={() => void restoreDraft(record)} type="button">{locale === 'id' ? 'Pulihkan draf' : 'Restore draft'}</button>}
-                  {page !== 'profile' && page !== 'media' && page !== 'cv' && ['published', 'published-with-draft'].includes(record.status ?? '') &&
+                  {page !== 'media' && page !== 'cv' && ['published', 'published-with-draft'].includes(record.status ?? '') &&
                     <button className="admin-row-action" onClick={() => setPublishTarget({ record, action: 'unpublish' })} type="button">{locale === 'id' ? 'Tarik publikasi' : 'Unpublish'}</button>}
                   {page !== 'profile' && page !== 'media' && page !== 'cv' && record.status !== 'archived' &&
                     <button className="admin-row-action" onClick={() => setPublishTarget({ record, action: 'archive' })} type="button">{locale === 'id' ? 'Arsipkan' : 'Archive'}</button>}
@@ -796,20 +797,10 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
 function MediaSelectionCard() {
   const { locale } = useLocale()
   const t = copy[locale]
-  const [message, setMessage] = useState('')
   return (
     <section className="admin-panel admin-upload-panel">
       <div className="admin-upload-icon"><UploadCloud size={21} /></div>
-      <div><h2>{locale === 'id' ? 'Unggah media privat' : 'Upload private media'}</h2><p>{t.uploadUnavailable} JPEG, PNG, WebP up to 5 MB; certificate/CV PDF up to 10 MB.</p>{message && <small role="status">{message}</small>}</div>
-      <label className="admin-button admin-button--secondary admin-file-picker"><FileUp size={16} />{t.chooseFile}<input accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event => {
-        const file = event.currentTarget.files?.[0]
-        if (!file) return
-        const imageTypes = ['image/jpeg', 'image/png', 'image/webp']
-        const limit = imageTypes.includes(file.type) ? 5_000_000 : file.type === 'application/pdf' ? 10_000_000 : 0
-        setMessage(limit > 0 && file.size <= limit
-          ? `${file.name} — ${t.fileNotUploaded}`
-          : (locale === 'id' ? 'Jenis atau ukuran file tidak didukung.' : 'File type or size is not supported.'))
-      }} type="file" /></label>
+      <div><h2>{locale === 'id' ? 'Katalog media privat' : 'Private media catalog'}</h2><p>{t.uploadUnavailable}</p></div>
     </section>
   )
 }

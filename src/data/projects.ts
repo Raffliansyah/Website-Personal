@@ -7,6 +7,7 @@ export interface ProjectMedia {
   id: string;
   src: string;
   thumbnail?: string;
+  cover?: boolean;
   viewport?: 'desktop' | 'mobile';
   alt: LocalizedText;
   caption: LocalizedText;
@@ -24,6 +25,7 @@ export interface PortfolioProject {
   contribution: LocalizedText | null;
   technologies: readonly string[];
   featureKeys: readonly MessageKey[];
+  features?: readonly string[];
   media: readonly ProjectMedia[];
   demoUrl: string | null;
   repositoryUrl: string | null;

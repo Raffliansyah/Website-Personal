@@ -15,6 +15,8 @@ import SkillsSection from './sections/SkillsSection';
 import CertificationsSection from './sections/CertificationsSection';
 import ContactSection from './sections/ContactSection';
 import Footer from './components/layout/Footer';
+import PublishedPortfolio from './data/PublishedPortfolio';
+import { field, usePortfolio } from './data/published';
 import './App.css';
 import './styles/editorial.css';
 import './styles/portfolio.css';
@@ -26,18 +28,40 @@ const ProjectDetailPage = lazy(() => import('./pages/ProjectDetailPage'));
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 function HomePage() {
+  const { records, status, profile } = usePortfolio();
+  const { locale } = useLocale();
+  const settings = records.find(row => row.kind === 'site');
+  const hidden = Array.isArray(settings?.shared.hiddenSections) ? settings.shared.hiddenSections : [];
+  useEffect(() => {
+    if (!settings) return;
+    const previousTitle = document.title;
+    const description = document.querySelector('meta[name="description"]');
+    const previousDescription = description?.getAttribute('content');
+    const title = field(settings.text, 'seoTitle') || field(settings.text, 'title');
+    const summary = field(settings.text, 'seoDescription') || field(settings.text, 'description');
+    const titleElement = document.querySelector('title');
+    if (title) titleElement?.replaceChildren(title);
+    if (summary) description?.setAttribute('content', summary);
+    return () => {
+      titleElement?.replaceChildren(previousTitle);
+      if (previousDescription !== null && previousDescription !== undefined) description?.setAttribute('content', previousDescription);
+    };
+  }, [settings]);
   return (
     <>
       <HeroSection />
-      <TechnologyStrip />
-      <AboutSection />
-      <EducationChapter />
-      <ExperienceSection />
-      <ProjectsSection />
-      <SkillsSection />
-      <CertificationsSection />
-      <OrganizationSection />
-      <ContactSection />
+      {status === 'ready' && !records.length && !profile && <p className="section-shell" role="status">
+        {locale === 'id' ? 'Belum ada konten yang diterbitkan.' : 'No portfolio content has been published yet.'}
+      </p>}
+      {!hidden.includes('skills') && <TechnologyStrip />}
+      {!hidden.includes('about') && <AboutSection />}
+      {!hidden.includes('education') && <EducationChapter />}
+      {!hidden.includes('experience') && <ExperienceSection />}
+      {!hidden.includes('projects') && records.some(row => row.kind === 'project') && <ProjectsSection />}
+      {!hidden.includes('skills') && <SkillsSection />}
+      {!hidden.includes('certifications') && <CertificationsSection />}
+      {!hidden.includes('organizations') && <OrganizationSection />}
+      {!hidden.includes('contact') && <ContactSection />}
     </>
   );
 }
@@ -73,6 +97,7 @@ function App() {
   }
 
   return (
+    <PublishedPortfolio>
     <LazyMotion features={domAnimation} strict>
     <div className="page portfolio" onPointerMove={(event) => {
       if (event.pointerType !== 'mouse' || reduceMotion) return;
@@ -110,6 +135,7 @@ function App() {
       <CommandPalette onClose={() => setCommandOpen(false)} onOpen={() => setCommandOpen(true)} open={commandOpen} />
     </div>
     </LazyMotion>
+    </PublishedPortfolio>
   );
 }
 

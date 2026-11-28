@@ -8,8 +8,8 @@ export default function ProjectCover({ project, compact = false }: { project: Po
     : project.id === 'ams-fast' ? Layers3
     : project.id === 'digital-archive' ? Boxes : AudioLines;
   const Glyph = artwork;
-  if (project.featured) {
-    const media = project.media.find(item => item.viewport !== 'mobile') ?? project.media[0];
+  const media = project.media.find(item => item.cover) ?? project.media.find(item => item.viewport !== 'mobile') ?? project.media[0];
+  if (project.featured || media) {
     return (
       <div className="moneywise-preview">
         {media ? <img alt={media.alt[locale]} src={media.thumbnail ?? media.src} loading="lazy" /> : (

@@ -7,6 +7,8 @@ export interface CertificateAsset {
   type: CertificateAssetType;
   thumbnail?: string;
   downloadable: boolean;
+  alt?: LocalizedText;
+  caption?: LocalizedText;
 }
 
 export interface Certification {

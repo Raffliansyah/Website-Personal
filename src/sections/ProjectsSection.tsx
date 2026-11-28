@@ -2,13 +2,14 @@ import { useRef } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Award, Code2, Layers3 } from 'lucide-react';
 import { Link } from 'react-router';
-import { projects } from '../data/projects';
+import { usePublishedProjects } from '../data/published';
 import { useLocale } from '../i18n/useLocale';
 import Reveal from '../components/ui/Reveal';
 import ProjectCard from '../components/projects/ProjectCard';
 import ProjectCover from '../components/projects/ProjectCover';
 
 export default function ProjectsSection() {
+  const projects = usePublishedProjects();
   const { locale, t } = useLocale();
   const reduced = useReducedMotion();
   const rail = useRef<HTMLDivElement>(null);
@@ -41,7 +42,7 @@ export default function ProjectsSection() {
           <h3>{featured.name}</h3>
           <p>{featured.summary[locale]}</p>
           {featured.contribution && <p>{featured.contribution[locale]}</p>}
-          <div className="feature-pills">{featured.featureKeys.map(key => <span key={key}>{t(key)}</span>)}</div>
+          <div className="feature-pills">{featured.featureKeys.map(key => <span key={key}>{t(key)}</span>)}{featured.features?.map(feature => <span key={feature}>{feature}</span>)}</div>
           <p className="feature-stack">{featured.technologies.join(' · ')}</p>
           <div className="featured-project-actions">
             <Link className="button button--primary" to={`/projects/${featured.slug}`}>{t('viewCaseStudy')} <ArrowUpRight aria-hidden="true" size={16} /></Link>

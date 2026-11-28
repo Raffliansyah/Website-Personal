@@ -1,13 +1,16 @@
 import { Award } from 'lucide-react';
 import SectionHeading from '../components/layout/SectionHeading';
 import { lazy, Suspense } from 'react';
-import { certifications } from '../data/certifications';
+import { usePublishedCertifications } from '../data/published';
 import { useLocale } from '../i18n/useLocale';
 
 const CertificateViewer = lazy(() => import('../components/certificates/CertificateViewer'));
 
 export default function CertificationsSection() {
+  const certifications = usePublishedCertifications();
   const { locale, t } = useLocale();
+
+  if (!certifications.length) return null;
 
   return (
     <section aria-labelledby="credentials-title" className="page-section credentials-section section-shell" id="credentials">

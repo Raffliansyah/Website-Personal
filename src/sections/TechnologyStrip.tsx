@@ -2,18 +2,20 @@ import { useRef, useState } from 'react';
 import { useInView } from 'motion/react';
 import { Pause, Play } from 'lucide-react';
 import BrandIcon from '../components/ui/BrandIcon';
-import { skills } from '../data/skills';
+import { usePublishedSkills } from '../data/published';
 import { useLocale } from '../i18n/useLocale';
 
 const stack = ['angular', 'react', 'typescript', 'javascript', 'csharp', 'dotnet', 'java', 'spring-boot',
   'sql-server', 'oracle', 'postgresql', 'docker', 'git'];
-const showcased = stack.flatMap(id => skills.filter(skill => skill.id === id));
 
 export default function TechnologyStrip() {
+  const skills = usePublishedSkills();
   const { locale, t } = useLocale();
   const ref = useRef<HTMLElement>(null);
   const visible = useInView(ref);
   const [paused, setPaused] = useState(false);
+  const showcased = stack.flatMap(id => skills.filter(skill => skill.id === id || skill.icon === id));
+  if (!showcased.length) return null;
   return (
     <section ref={ref} className="technology-strip" aria-label={t('skillMarqueeLabel')}>
       <div className="technology-shell section-shell">

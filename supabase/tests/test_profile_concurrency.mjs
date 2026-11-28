@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 
 const psql = 'C:/Program Files/PostgreSQL/17/bin/psql.exe';
-const connection = 'host=127.0.0.1 port=56485 dbname=portfolio_05r_test user=portfolio_test connect_timeout=3';
+const connection = 'host=127.0.0.1 port=56485 dbname=portfolio_05r_test user=portfolio_test connect_timeout=10';
 const args = ['-X', '-w', '-At', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose'];
 const parent = '00000000-0000-0000-0000-000000000021';
 const owner = '00000000-0000-0000-0000-000000000011';

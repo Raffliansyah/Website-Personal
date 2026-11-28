@@ -8,6 +8,8 @@ import {
   withDatabaseRole,
   withHostedDatabaseRole,
 } from '../db/postgres.ts'
+import { createStorageProvider } from '../media/storage.ts'
+import { createAssetFiles, isAssetFilePath } from '../media/files.ts'
 import { createAuthRuntime } from '../auth/auth-runtime.ts'
 import { createCmsRuntime } from './cms-runtime.ts'
 import { createAuthHandler } from './auth-handler.ts'
@@ -25,6 +27,7 @@ export function createServerRuntime(env: NodeJS.ProcessEnv, log: (record: unknow
 
   let authRuntime: ReturnType<typeof createAuthRuntime> | undefined
   let cmsRuntime: ReturnType<typeof createCmsRuntime> | undefined
+  let assetFiles = createAssetFiles(undefined, undefined, undefined, undefined, undefined)
   let publication: ReturnType<typeof createPublicationHandler>
   try {
     const hostedDatabase = parseHostedDevelopmentDatabaseConfig(env)
@@ -58,15 +61,27 @@ export function createServerRuntime(env: NodeJS.ProcessEnv, log: (record: unknow
             return profile
           })
         : undefined)
-    if (runtime?.authentication === 'enabled' && hostedDatabase) {
+    if (hostedDatabase) {
+      let storage: ReturnType<typeof createStorageProvider> | undefined
       try {
-        const authPool = createHostedPostgresPool(hostedDatabase, hostedDatabase.connections.auth)
-        const cmsPool = createHostedPostgresPool(hostedDatabase, hostedDatabase.connections.cms)
-        pools.push(authPool, cmsPool)
-        authRuntime = createAuthRuntime(authPool, env)
-        cmsRuntime = createCmsRuntime(cmsPool, authRuntime, runtime.origin)
+        if (env.SUPABASE_STORAGE_SERVICE_ROLE_KEY) {
+          storage = createStorageProvider(hostedDatabase.supabaseUrl, env.SUPABASE_STORAGE_SERVICE_ROLE_KEY)
+        }
       } catch {
-        // Missing Auth secrets close Studio while the independent projection remains available.
+        // Storage stays closed when its server credential is missing or invalid.
+      }
+      assetFiles = createAssetFiles(storage, pool, undefined, undefined, undefined)
+      if (runtime?.authentication === 'enabled') {
+        try {
+          const authPool = createHostedPostgresPool(hostedDatabase, hostedDatabase.connections.auth)
+          const cmsPool = createHostedPostgresPool(hostedDatabase, hostedDatabase.connections.cms)
+          pools.push(authPool, cmsPool)
+          authRuntime = createAuthRuntime(authPool, env)
+          cmsRuntime = createCmsRuntime(cmsPool, authRuntime, runtime.origin, storage)
+          assetFiles = createAssetFiles(storage, pool, cmsPool, authRuntime, runtime.origin)
+        } catch {
+          // Missing Auth secrets close Studio while the independent projection remains available.
+        }
       }
     }
   } catch {
@@ -77,6 +92,7 @@ export function createServerRuntime(env: NodeJS.ProcessEnv, log: (record: unknow
   const adminCms = createAdminCmsHandler(log, cmsRuntime)
 
   function handleRequest(request: IncomingMessage, response: ServerResponse) {
+    if (isAssetFilePath(request.url)) return assetFiles(request, response)
     if (isAdminCmsPath(request.url)) {
       return adminCms(request, response)
     }

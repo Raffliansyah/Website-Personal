@@ -23,8 +23,10 @@ $cmsMigration = '20261128000600_cms_content_operations.sql'
 $authMigration = '20261129000700_auth_session_runtime.sql'
 $profileAdminMigration = '20261129000800_studio_runtime_integration.sql'
 $contentCreateMigration = '20261129000900_cms_studio_operations.sql'
+$importMigration = '20261129001000_portfolio_draft_import.sql'
+$mediaMigration = '20261129001100_media_cv_runtime.sql'
 $plan = & (Join-Path $repo 'supabase/scripts/Get-MigrationPlan.ps1')
-if (($plan.Migrations.File -join ',') -cne ((@($expected.Keys) + $locatorMigration + $cmsMigration + $authMigration + $profileAdminMigration + $contentCreateMigration) -join ',')) {
+if (($plan.Migrations.File -join ',') -cne ((@($expected.Keys) + $locatorMigration + $cmsMigration + $authMigration + $profileAdminMigration + $contentCreateMigration + $importMigration + $mediaMigration) -join ',')) {
     throw 'Unexpected migration inventory.'
 }
 if ($plan.Migrations[4].SHA256 -cne '7C7C2FC5CA247248C6EC626A37CF15CBB20AF8D6027D89CE6027DD6C348E3C89') {
@@ -248,11 +250,8 @@ function Invoke-IndependentRecovery([string]$Source, [string]$SourceNonce, [stri
         }
         Invoke-Sql postgres @('-c','SET ROLE portfolio_migrator; GRANT portfolio_auth_owner,portfolio_cms_owner,portfolio_projection_owner TO portfolio_migrator WITH INHERIT FALSE, SET FALSE;') | Out-Null
         Invoke-Sql $bootstrapDb @('-f','supabase/tests/verify_database_security.sql') | Out-Null
-        # Match the allowlisted historical revisions' fixture-only grant edges.
-        # These grants target migration/test identities, never the runtime logins.
-        if ($WithCms -and $plan.Migrations[5].SHA256 -ceq 'A94FF3AB3F2BCDF5E6F49BF325A92E2FD2FDC774E39DEE306159150B9461CA61') {
-            Invoke-Sql postgres @('-c','SET ROLE portfolio_migrator; GRANT portfolio_projection_owner TO portfolio_migrator WITH INHERIT FALSE, SET TRUE;') | Out-Null
-        }
+        # Migration 011 closes the temporary projection owner SET edge.
+        # Reconstruct only the allowlisted Auth fixture edge left by historical 008.
         if ($WithCms -and $plan.Migrations[7].SHA256 -ceq 'E4C65F02726C88530F41C3CF4176965705417A2842E9AD35371C9909D1078C34') {
             Invoke-Sql postgres @('-c','GRANT portfolio_auth_owner TO portfolio_test WITH INHERIT FALSE, SET FALSE, ADMIN FALSE;') | Out-Null
         }
@@ -399,6 +398,9 @@ function Invoke-FoundationRun([int]$RunNumber) {
             Invoke-Sql $locatorDatabase @('-1','-c','SET ROLE portfolio_migrator','-f',"supabase/migrations/$profileAdminMigration") | Out-Null
             Invoke-Sql $locatorDatabase @('-f','supabase/tests/verify_auth_session_runtime.sql','-f','supabase/tests/test_auth_session_runtime.sql') | Out-Host
             Invoke-Sql $locatorDatabase @('-1','-c','SET ROLE portfolio_migrator','-f',"supabase/migrations/$contentCreateMigration") | Out-Null
+            Invoke-Sql $locatorDatabase @('-1','-c','SET ROLE portfolio_migrator','-f',"supabase/migrations/$importMigration") | Out-Null
+            Invoke-Sql $locatorDatabase @('-1','-c','SET ROLE portfolio_migrator','-f',"supabase/migrations/$mediaMigration") | Out-Null
+            Invoke-Sql $locatorDatabase @('-f','supabase/tests/test_media_runtime.sql') | Out-Host
             Invoke-Sql postgres @('-c',"ALTER DATABASE $locatorDatabase RENAME TO $source") | Out-Null
             Assert-Isolated $source $nonce $root
         }

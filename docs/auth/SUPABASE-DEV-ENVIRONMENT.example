@@ -50,3 +50,6 @@ DB_TLS_CA_FILE=C:\Users\<your-user>\Documents\Supabase-Certificates\portfolio-v2
 # Vite local HTTPS only. Use approved localhost PEM files outside the project.
 # DEV_HTTPS_TLS_CERT_FILE=<absolute certificate path>
 # DEV_HTTPS_TLS_KEY_FILE=<absolute private key path>
+
+# Media/CV server provider (only after the private buckets and migration 011 are approved).
+# SUPABASE_STORAGE_SERVICE_ROLE_KEY=

@@ -24,3 +24,14 @@ export const profile = {
   },
   cv: null as CVAsset | null,
 } as const;
+
+export const aboutSource = {
+  en: {
+    aboutSummary: 'I work across interface development, API integration, data, and deployment, informed by my Information Systems education. My professional background includes enterprise application delivery through a vendor-based placement and an IT internship, alongside building MoneyWise.',
+    aboutBackground: 'Enterprise application development through a vendor-based placement, an IT internship at Bank Indonesia, and continued work on a personal finance product.',
+  },
+  id: {
+    aboutSummary: 'Fokus saya mencakup pengembangan antarmuka, integrasi API, data, dan deployment dengan landasan pendidikan Sistem Informasi. Latar profesional saya meliputi pengembangan aplikasi enterprise melalui penempatan vendor dan magang IT, serta pengembangan MoneyWise.',
+    aboutBackground: 'Pengembangan aplikasi enterprise melalui penempatan vendor, pengalaman magang IT di Bank Indonesia, dan pengembangan produk keuangan personal.',
+  },
+} as const;
