@@ -1,3 +1,6 @@
+import StudioDialog from './StudioDialog'
+import { StudioConfirmation } from './StudioConfirmation'
+import { useStudioConfirmation } from './useStudioConfirmation'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocale } from '../i18n/useLocale'
@@ -38,8 +41,10 @@ function uploadSigned(url: string, file: File, progress: (value: number) => void
 
 export default function AssetPages({ mode }: { mode: 'media' | 'cv' }) {
   const { locale } = useLocale()
+  const confirmation = useStudioConfirmation()
   const { csrf } = useAdminSession()
   const { refresh } = useCmsDashboard()
+  const [view, setView] = useState<'list' | 'grid'>('grid')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [page, setPage] = useState(0)
@@ -114,14 +119,16 @@ export default function AssetPages({ mode }: { mode: 'media' | 'cv' }) {
   function editMetadata(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const archive = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'archive'
-    if (!editing || !csrf || (archive && !window.confirm(choose('Archive this unused asset?', 'Arsipkan aset yang tidak digunakan ini?')))) return
+    if (!editing || !csrf || busy) return
     const form = new FormData(event.currentTarget)
     const target = editing.id
-    void operate(async () => {
+    const apply = () => void operate(async () => {
       await requestAssets('change', csrf, { id: target, archive, alt: { en: form.get('alt-en'), id: form.get('alt-id') },
         caption: { en: form.get('caption-en'), id: form.get('caption-id') } })
       setEditing(undefined)
     }, choose('Media updated.', 'Media diperbarui.'))
+    if (archive) confirmation.request(choose('Archive this unused asset?', 'Arsipkan aset yang tidak digunakan ini?'), apply)
+    else apply()
   }
 
   async function chooseRole(role: string) {
@@ -138,7 +145,20 @@ export default function AssetPages({ mode }: { mode: 'media' | 'cv' }) {
   const slots = history?.key === key ? history.slots : []
   return <div className="admin-page">
     <div className="admin-page-heading"><h1>{mode === 'media' ? choose('Media Library', 'Pustaka media') : choose('CV Management', 'Manajemen CV')}</h1></div>
-    <section className="admin-panel asset-upload">
+    <section className="admin-panel asset-upload studio-upload-zone"
+      onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
+      onDrop={event => {
+        if (!event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        if (!csrf || busy) return
+        if (event.dataTransfer.files.length !== 1) {
+          setNotice({ error: true, message: choose('Drop one file at a time.', 'Jatuhkan satu berkas setiap kali.') })
+          return
+        }
+        const file = event.dataTransfer.files[0]
+        if (file) startUpload(file)
+      }}>
+      <p>{choose('Choose or drop one file here.', 'Pilih atau jatuhkan satu berkas di sini.')}</p>
       <label className="admin-field">
         <span>{mode === 'media' ? choose('Upload image', 'Unggah gambar') : choose('Upload PDF', 'Unggah PDF')}</span>
         <input type="file" accept={mode === 'media' ? 'image/jpeg,image/png,image/webp' : 'application/pdf'} disabled={busy || !csrf} onChange={event => {
@@ -155,15 +175,19 @@ export default function AssetPages({ mode }: { mode: 'media' | 'cv' }) {
     {mode === 'media' ? <>
       <section className="admin-panel admin-table-panel">
         <div className="admin-table-toolbar">
-          <input aria-label={choose('Search media', 'Cari media')} value={query} maxLength={100}
+          <input className="admin-filter" placeholder={choose('Search media', 'Cari media')} aria-label={choose('Search media', 'Cari media')} value={query} maxLength={100}
             onChange={event => { setQuery(event.target.value); setPage(0) }} />
-          <select aria-label={choose('File type', 'Jenis berkas')} value={filter} onChange={event => { setFilter(event.target.value); setPage(0) }}>
+          <select className="admin-filter" aria-label={choose('File type', 'Jenis berkas')} value={filter} onChange={event => { setFilter(event.target.value); setPage(0) }}>
             <option value="all">{choose('All', 'Semua')}</option><option value="image">{choose('Images', 'Gambar')}</option><option value="cv">PDF</option>
           </select>
+          <div className="admin-row-actions" role="group" aria-label={choose('Media view', 'Tampilan media')}>
+            <button className="admin-row-action" aria-pressed={view === 'grid'} onClick={() => setView('grid')} type="button">{choose('Grid', 'Kisi')}</button>
+            <button className="admin-row-action" aria-pressed={view === 'list'} onClick={() => setView('list')} type="button">{choose('List', 'Daftar')}</button>
+          </div>
         </div>
         {isLoading && <p role="status">{choose('Loading…', 'Memuat…')}</p>}
         {!isLoading && !items.length && loadError?.key !== key && <p>{choose('No media found.', 'Media tidak ditemukan.')}</p>}
-        <ul className="asset-list">{items.map(item => <li key={item.id}>
+        <ul className={view === 'grid' ? 'asset-list studio-media-grid' : 'asset-list'}>{items.map(item => <li key={item.id}>
           {item.kind === 'image' && item.state === 'ready' && <img src={apiFile + item.id} alt={item.alt[locale] ?? ''} loading="lazy" />}
           <div><strong>{item.name}</strong><p>{item.state} · {item.permission}</p></div>
           {item.state === 'ready' && <><a href={apiFile + item.id} download>{choose('Download', 'Unduh')}</a>
@@ -192,12 +216,12 @@ export default function AssetPages({ mode }: { mode: 'media' | 'cv' }) {
           if (!csrf || !attachment) return
           const fields = new FormData(event.currentTarget)
           const target = attachment.targets.find(item => item.id === fields.get('entity'))
-          if (!target || !window.confirm(choose('Apply this change to the selected draft?', 'Terapkan perubahan ke draf terpilih?'))) return
-          void operate(async () => {
+          if (!target || busy) return
+          confirmation.request(choose('Apply this change to the selected draft?', 'Terapkan perubahan ke draf terpilih?'), () => void operate(async () => {
             await requestAssets('attach', csrf, { entity: target.id, lock: target.lockVersion, role: attachment.role,
               asset: fields.get('mode') === 'detach' ? null : editing.id, position: Number(fields.get('position') ?? 0) })
             setAttachment(undefined)
-          }, choose('Draft media updated.', 'Media draf diperbarui.'))
+          }, choose('Draft media updated.', 'Media draf diperbarui.')))
         }}>
           <label className="admin-field"><span>{choose('Draft media slot', 'Slot media draf')}</span>
             <select value={attachment?.role ?? ''} disabled={busy} onChange={event => void chooseRole(event.target.value)}>
@@ -227,9 +251,9 @@ export default function AssetPages({ mode }: { mode: 'media' | 'cv' }) {
         <div><strong>{version.label}</strong><p>{version.scope.toUpperCase()}</p></div>
         <a href={apiPreview + version.asset} target="_blank" rel="noreferrer">{choose('Preview', 'Pratinjau')}</a>
         <a download href={apiFile + version.asset}>{choose('Download', 'Unduh')}</a>
-        {!version.archived && <button type="button" disabled={busy} onClick={() => setAction({
+        {!version.archived && <button type="button" disabled={busy} onClick={() => { setNotice(undefined); setAction({
           version, action: slots.some(slot => slot.version === version.id) ? 'unpublish' : 'publish',
-        })}>{slots.some(slot => slot.version === version.id) ? choose('Withdraw', 'Tarik') : choose('Activate', 'Aktifkan')}</button>}
+        }) }} >{slots.some(slot => slot.version === version.id) ? choose('Withdraw', 'Tarik') : choose('Activate', 'Aktifkan')}</button>}
       </li>)}</ul>
     </section>}
     {cvAsset && <form className="admin-panel asset-grid" onSubmit={event => {
@@ -248,7 +272,8 @@ export default function AssetPages({ mode }: { mode: 'media' | 'cv' }) {
       <button className="admin-button admin-button--primary" type="submit" disabled={busy}>{choose('Save CV version', 'Simpan versi CV')}</button>
       <button type="button" onClick={() => setCvAsset(undefined)}>{choose('Close', 'Tutup')}</button>
     </form>}
-    {action && <form className="admin-panel asset-grid" onSubmit={event => {
+    {action && <StudioDialog label={choose('Confirm CV change', 'Konfirmasi perubahan CV')}
+      close={() => { if (!busy) setAction(undefined) }}><form className="studio-picker" onSubmit={event => {
       event.preventDefault()
       if (!csrf) return
       const form = event.currentTarget
@@ -261,11 +286,13 @@ export default function AssetPages({ mode }: { mode: 'media' | 'cv' }) {
         setAction(undefined)
       }, choose('CV slot updated.', 'Slot CV diperbarui.'))
     }}>
+      {notice?.error && <p role="alert">{notice.message}</p>}
       <h2>{action.action === 'publish' ? choose('Activate CV', 'Aktifkan CV') : choose('Withdraw CV', 'Tarik CV')} · {action.version.label}</h2>
       <label className="admin-field"><span>{choose('Authenticator code', 'Kode autentikator')}</span>
         <input name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required /></label>
       <button className="admin-button admin-button--primary" type="submit" disabled={busy}>{choose('Confirm', 'Konfirmasi')}</button>
       <button type="button" onClick={() => setAction(undefined)}>{choose('Cancel', 'Batal')}</button>
-    </form>}
+    </form></StudioDialog>}
+    <StudioConfirmation confirmation={confirmation} locale={locale} />
   </div>
 }

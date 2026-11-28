@@ -66,6 +66,7 @@ function LoginPage() {
   const { state, csrf, refresh } = useAdminSession()
   const { locale, toggleLocale } = useLocale()
   const { preference, setPreference } = useTheme()
+  const [showPassword, setShowPassword] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
 
@@ -93,7 +94,7 @@ function LoginPage() {
         <form
           onSubmit={async event => {
             event.preventDefault()
-            if (!csrf) return
+            if (!csrf || pending) return
             const form = event.currentTarget
             const data = new FormData(form)
             const username = data.get('username')
@@ -118,7 +119,7 @@ function LoginPage() {
         >
           {state === 'mfa' ? <label className="admin-field">
             <span>{locale === 'id' ? 'Kode autentikator' : 'Authenticator code'}</span>
-            <input autoComplete="one-time-code" inputMode="numeric" name="code" pattern="[0-9]{6}" required />
+            <input autoComplete="one-time-code" inputMode="numeric" name="code" maxLength={6} pattern="[0-9]{6}" required />
           </label> : <>
           <label className="admin-field">
             <span>{locale === 'id' ? 'Nama pengguna' : 'Username'}</span>
@@ -126,8 +127,12 @@ function LoginPage() {
           </label>
           <label className="admin-field">
             <span>{locale === 'id' ? 'Kata sandi' : 'Password'}</span>
-            <input autoComplete="current-password" name="password" required type="password" />
+            <input autoComplete="current-password" name="password" required type={showPassword ? 'text' : 'password'} />
           </label>
+          <button className="admin-compact-button studio-password-toggle" type="button" aria-pressed={showPassword}
+            onClick={() => setShowPassword(value => !value)}>{showPassword
+              ? (locale === 'id' ? 'Sembunyikan kata sandi' : 'Hide password')
+              : (locale === 'id' ? 'Tampilkan kata sandi' : 'Show password')}</button>
           </>}
           <button className="admin-button admin-button--primary admin-login-submit" disabled={pending || !csrf} type="submit">
             {pending ? <LoaderCircle className="admin-spin" size={17} /> : <ShieldCheck size={17} />}
@@ -206,6 +211,7 @@ function AdminRoutes() {
         <Route element={<AdminPages page="certificates" />} path="certificates" />
         <Route element={<AdminPages page="organization" />} path="organization" />
         <Route element={<AdminPages page="contact" />} path="contact" />
+        <Route element={<AdminPages page="social" />} path="social" />
         <Route element={<AssetPages key="media" mode="media" />} path="media" />
         <Route element={<AssetPages key="cv" mode="cv" />} path="cv" />
         <Route element={<AdminPages page="settings" />} path="settings" />

@@ -1,3 +1,5 @@
+import DraftMediaPicker from './DraftMediaPicker'
+import StudioDialog from './StudioDialog'
 import ImportDrafts from './ImportDrafts'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -5,16 +7,16 @@ import { Activity, AlertCircle, ArrowDownWideNarrow, ArrowUpWideNarrow, BarChart
   ChevronLeft, ChevronRight, CircleDashed, Clock3, FileUp, Plus, RefreshCw,
   Search, ShieldAlert, ShieldCheck, UploadCloud,
 } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useLocale } from '../i18n/useLocale'
 import { useCmsDashboard } from './cms-dashboard-context'
-import { listCmsContent, mutateCmsContent, readCmsContent } from './admin-api'
+import { AdminApiError, listCmsContent, mutateCmsContent, readCmsContent } from './admin-api'
 import type { CmsContentKind, CmsRecord } from './admin-api'
 import { useAdminSession } from './admin-session'
 
 type PageKey =
   | 'dashboard' | 'profile' | 'about' | 'experience' | 'projects' | 'skills' | 'education'
-  | 'certificates' | 'organization' | 'contact' | 'media' | 'cv' | 'settings' | 'security'
+  | 'certificates' | 'organization' | 'contact' | 'social' | 'media' | 'cv' | 'settings' | 'security'
 
 type FieldDefinition = Readonly<{
   key: string
@@ -50,7 +52,7 @@ const slugField: FieldDefinition = { key: 'slug', en: 'Project slug', id: 'Slug 
 
 const modules: Record<Exclude<PageKey, 'dashboard' | 'security'>, ModuleDefinition> = {
   profile: {
-    kind: 'profile', title: 'Profile & About', titleId: 'Profil & Tentang',
+    kind: 'profile', title: 'Profile & Hero', titleId: 'Profil & Hero',
     description: 'Manage the public identity, hero content and professional summary.',
     descriptionId: 'Kelola identitas publik, konten hero, dan ringkasan profesional.',
     fields: [
@@ -172,25 +174,32 @@ const modules: Record<Exclude<PageKey, 'dashboard' | 'security'>, ModuleDefiniti
     ],
   },
   contact: {
-    kind: 'contact', title: 'Contact & Social Links', titleId: 'Kontak & Media Sosial',
+    kind: 'contact', title: 'Contact', titleId: 'Kontak',
     description: 'Control contact details and per-field public visibility.',
     descriptionId: 'Atur informasi kontak dan visibilitas setiap bidang publik.',
     fields: [
       shared('email', 'Email', 'Email'),
       shared('phone', 'Phone', 'Telepon'),
       shared('location', 'Location', 'Lokasi'),
-      shared('linkedin', 'LinkedIn URL', 'URL LinkedIn'),
-      shared('github', 'GitHub URL', 'URL GitHub'),
       boolean('showEmail', 'Show email publicly', 'Tampilkan email'),
       boolean('showPhone', 'Show phone publicly', 'Tampilkan telepon'),
       boolean('showLocation', 'Show location publicly', 'Tampilkan lokasi'),
-      boolean('showLinkedIn', 'Show LinkedIn publicly', 'Tampilkan LinkedIn'),
-      boolean('showGithub', 'Show GitHub publicly', 'Tampilkan GitHub'),
       localized('title', 'Section title', 'Judul bagian'),
       localized('body', 'Contact description', 'Deskripsi kontak', true),
       localized('emailLabel', 'Email label', 'Label email'),
       localized('phoneLabel', 'Phone label', 'Label telepon'),
       localized('locationLabel', 'Location label', 'Label lokasi'),
+    ],
+  },
+  social: {
+    kind: 'contact', title: 'Social Links', titleId: 'Tautan Sosial',
+    description: 'Manage LinkedIn and GitHub links on the contact record.',
+    descriptionId: 'Kelola tautan LinkedIn dan GitHub pada data kontak.',
+    fields: [
+      shared('linkedin', 'LinkedIn URL', 'URL LinkedIn'),
+      shared('github', 'GitHub URL', 'URL GitHub'),
+      boolean('showLinkedIn', 'Show LinkedIn publicly', 'Tampilkan LinkedIn'),
+      boolean('showGithub', 'Show GitHub publicly', 'Tampilkan GitHub'),
     ],
   },
   media: {
@@ -266,7 +275,6 @@ const copy = {
     close: 'Close editor',
     unavailable: 'Save unavailable',
     validation: 'Please correct invalid fields before saving.',
-    safeDraft: 'This form is held in memory only. It will not be persisted until an authenticated CMS API is available.',
     securityDetail: 'Owner sessions, MFA and recovery are controlled by the BFF. No local or browser-only authentication is enabled.',
     waiting: 'Waiting for secure server data.',
     chooseFile: 'Choose a local file',
@@ -315,7 +323,6 @@ const copy = {
     close: 'Tutup editor',
     unavailable: 'Penyimpanan tidak tersedia',
     validation: 'Perbaiki bidang yang tidak valid sebelum menyimpan.',
-    safeDraft: 'Form ini hanya disimpan di memori. Data tidak dipersistenkan sebelum API CMS terautentikasi tersedia.',
     securityDetail: 'Sesi pemilik, MFA, dan pemulihan dikelola BFF. Autentikasi lokal atau berbasis browser tidak diaktifkan.',
     waiting: 'Menunggu data server yang aman.',
     chooseFile: 'Pilih file lokal',
@@ -379,6 +386,9 @@ function encodeFieldValue(field: FieldDefinition, value: string): unknown {
 }
 
 function recordTitle(record: CmsRecord, locale: 'en' | 'id') {
+  if (record.kind === 'profile' && isRecord(record.payload?.shared) && typeof record.payload.shared.name === 'string') {
+    return record.payload.shared.name
+  }
   const translation = record.payload?.[locale]
   if (isRecord(translation)) {
     for (const key of ['title', 'name', 'headline', 'company', 'institution']) {
@@ -493,10 +503,26 @@ function DashboardPage() {
             <div className="admin-panel-heading"><div><h2>{t.recentActivity}</h2><p>{locale === 'id' ? 'Aktivitas audit yang diizinkan' : 'Allowlisted audit activity'}</p></div><Activity size={18} /></div>
             {dashboard?.recentActivity.length
               ? <ul className="admin-activity-list">{dashboard.recentActivity.slice(0, 4).map((activity, index) => <li key={index}>{String(activity.action ?? activity.event ?? 'Activity')}</li>)}</ul>
-              : <div className="admin-empty-inline"><Clock3 size={17} />{error ? t.apiUnavailable : t.waiting}</div>}
+              : <div className="admin-empty-inline"><Clock3 size={17} />{error ? t.apiUnavailable : dashboard ? (locale === 'id' ? 'Belum ada aktivitas.' : 'No recent activity.') : t.waiting}</div>}
           </section>
         </div>
       </div>
+      <section className="admin-panel">
+        <div className="admin-panel-heading"><div>
+          <h2>{locale === 'id' ? 'Tinjau draf' : 'Review drafts'}</h2>
+          <p>{typeof dashboard?.counts.draft === 'number'
+            ? (locale === 'id' ? 'Jumlah draf: ' : 'Total drafts: ') + dashboard.counts.draft
+            : (loading ? t.waiting : t.apiUnavailable)}</p>
+        </div><Clock3 aria-hidden="true" size={18} /></div>
+        {dashboard?.counts.draft === 0
+          ? <p>{locale === 'id' ? 'Belum ada draf untuk ditinjau.' : 'There are no drafts to review.'}</p>
+          : <div className="admin-row-actions">
+            {(['profile', 'about', 'experience', 'projects', 'skills', 'education', 'certificates', 'organization', 'contact', 'settings'] as const).map(key =>
+              <Link className="admin-row-action" key={key} to={'/admin/' + key + '?status=draft'}>
+                {locale === 'id' ? modules[key].titleId : modules[key].title}
+              </Link>)}
+          </div>}
+      </section>
       <ImportDrafts onComplete={refresh} />
     </div>
   )
@@ -523,11 +549,19 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
   const loadError = currentLoad?.error ?? ''
   const loading = currentLoad === undefined
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [searchParams] = useSearchParams()
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') === 'draft' ? 'draft' : 'all')
   const [pageIndex, setPageIndex] = useState(0)
   const [descending, setDescending] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [editableMedia, setEditableMedia] = useState(false)
   const [editorId, setEditorId] = useState<string>()
+  const [loadingEditor, setLoadingEditor] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const [editorError, setEditorError] = useState('')
+  const [originalPayload, setOriginalPayload] = useState<CmsRecord['payload']>()
   const [editorLockVersion, setEditorLockVersion] = useState(0)
   const [editorLocale, setEditorLocale] = useState<'en' | 'id'>('en')
   const [formValues, setFormValues] = useState<Record<string, string>>({})
@@ -565,6 +599,10 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
   const visible = filtered.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize)
 
   function openEditor(record?: CmsRecord) {
+    setEditorError('')
+    setEditableMedia(record?.status === 'draft' || record?.status === 'published-with-draft')
+    setEditorLocale(locale)
+    setOriginalPayload(record?.payload)
     setEditorId(record?.id)
     setEditorLockVersion(record?.lockVersion ?? 0)
     const initial: Record<string, string> = {}
@@ -586,44 +624,63 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
     setEditorOpen(true)
   }
 
+  const mediaKind = definition.kind === 'profile' || definition.kind === 'project' || definition.kind === 'certification' ? definition.kind : undefined
+  const dirty = editorOpen && JSON.stringify(formValues) !== JSON.stringify(originalValues)
+  useEffect(() => {
+    if (!dirty) return
+    function warn(event: BeforeUnloadEvent) { event.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
   function closeEditor() {
-    if (JSON.stringify(formValues) !== JSON.stringify(originalValues) &&
-        !window.confirm(locale === 'id' ? 'Buang perubahan yang belum disimpan?' : 'Discard unsaved changes?')) return
+    if (saving) return
+    if (dirty) {
+      setDiscardOpen(true)
+      return
+    }
     setEditorOpen(false)
   }
 
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saving) return
+    setEditorError('')
     const invalid = definition.fields.some(field => {
-      if (field.group === 'slug') return !formValues.slug || !isValidFieldValue(field, formValues.slug)
+      if (field.group === 'slug') return !editorId && (!formValues.slug || !isValidFieldValue(field, formValues.slug))
       const prefixes = field.group === 'shared' ? ['shared'] : ['en', 'id']
       return prefixes.some(prefix => !isValidFieldValue(field, formValues[`${prefix}.${field.key}`] ?? ''))
     })
     if (invalid) {
-      setToast(t.validation)
-      window.setTimeout(() => setToast(''), 4500)
+      setEditorError(t.validation)
       return
     }
     if (!csrf) {
       setToast(t.unavailable)
       return
     }
-    const sharedPayload: Record<string, unknown> = {}
-    const localizedPayload: Record<string, Record<string, unknown>> = { en: {}, id: {} }
+    const sharedPayload: Record<string, unknown> = { ...(isRecord(originalPayload?.shared) ? originalPayload.shared : {}) }
+    const localizedPayload: Record<string, Record<string, unknown>> = {
+      en: { ...(isRecord(originalPayload?.en) ? originalPayload.en : {}) },
+      id: { ...(isRecord(originalPayload?.id) ? originalPayload.id : {}) },
+    }
     let slug: string | undefined
     for (const field of definition.fields) {
       if (field.group === 'slug') {
-        slug = formValues.slug?.trim()
+        if (!editorId) slug = formValues.slug?.trim()
         continue
       }
       if (field.group === 'shared') {
         const value = encodeFieldValue(field, formValues[`shared.${field.key}`] ?? '')
         if (value !== undefined) sharedPayload[field.key] = value
+        else delete sharedPayload[field.key]
       } else {
         const english = encodeFieldValue(field, formValues[`en.${field.key}`] ?? '')
         const indonesian = encodeFieldValue(field, formValues[`id.${field.key}`] ?? '')
         if (english !== undefined) localizedPayload.en[field.key] = english
+        else delete localizedPayload.en[field.key]
         if (indonesian !== undefined) localizedPayload.id[field.key] = indonesian
+        else delete localizedPayload.id[field.key]
       }
     }
     const body = {
@@ -633,13 +690,18 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
       ...(slug ? { slug } : {}),
       ...(typeof sharedPayload.displayOrder === 'number' ? { sortOrder: sharedPayload.displayOrder } : {}),
     }
+    setSaving(true)
     try {
       await mutateCmsContent(definition.kind, editorId ? 'save-draft' : 'create', body, csrf, editorId)
       setEditorOpen(false)
       setToast(locale === 'id' ? 'Draf disimpan.' : 'Draft saved.')
       setRevision(value => value + 1)
     } catch (reason) {
-      setToast(reason instanceof Error ? reason.message : t.loadFailed)
+      setEditorError(reason instanceof AdminApiError && reason.status === 409
+        ? (locale === 'id' ? 'Draf berubah di sesi lain. Salin perubahan Anda, lalu buka kembali draf terbaru.' : 'The draft changed in another session. Copy your edits, then reopen the latest draft.')
+        : reason instanceof Error ? reason.message : t.loadFailed)
+    } finally {
+      setSaving(false)
     }
     window.setTimeout(() => setToast(''), 4500)
   }
@@ -666,13 +728,10 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
   }
 
   async function loadEditor(record: CmsRecord) {
-    if (page === 'profile') {
-      openEditor(record)
-      return
-    }
-    if (!csrf) return
+    if (!csrf || loadingEditor) return
+    setLoadingEditor(record.id)
     try {
-      if (record.status === 'published') {
+      if (page !== 'profile' && record.status === 'published') {
         await mutateCmsContent(definition.kind, 'start', {
           operationId: crypto.randomUUID(), lockVersion: record.lockVersion,
         }, csrf, record.id)
@@ -683,6 +742,8 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
       openEditor(detail)
     } catch (error) {
       setToast(error instanceof Error ? error.message : t.loadFailed)
+    } finally {
+      setLoadingEditor(undefined)
     }
   }
 
@@ -703,21 +764,29 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
 
   return (
     <div className="admin-page">
-      {publishTarget && <form className="admin-panel admin-editor-form" onSubmit={event => void confirmContentAction(event)}>
+      {publishTarget && <StudioDialog label={actionLabel} close={() => { if (!publishing) setPublishTarget(undefined) }}>
+      <form onSubmit={event => void confirmContentAction(event)}>
+        <h2>{actionLabel}</h2>
+        <p>{recordTitle(publishTarget.record, locale)}</p>
+        {toast && <p role="alert">{toast}</p>}
         <label className="admin-field">
           <span>{locale === 'id' ? 'Kode autentikator' : 'Authenticator code'}</span>
-          <input autoComplete="one-time-code" inputMode="numeric" name="code" pattern="[0-9]{6}" required />
+          <input autoComplete="one-time-code" inputMode="numeric" name="code" maxLength={6} pattern="[0-9]{6}" required />
         </label>
+        <div className="studio-dialog-actions">
         <button className="admin-button admin-button--primary" disabled={publishing} type="submit">{actionLabel}</button>
         <button className="admin-button admin-button--secondary" disabled={publishing} onClick={() => setPublishTarget(undefined)} type="button">{t.close}</button>
-      </form>}
+        </div>
+      </form></StudioDialog>}
       <div className="admin-page-heading">
         <div><p className="admin-eyebrow">{locale === 'id' ? 'MANAJEMEN KONTEN' : 'CONTENT MANAGEMENT'}</p><h1>{locale === 'id' ? definition.titleId : definition.title}</h1><p>{locale === 'id' ? definition.descriptionId : definition.description}</p></div>
-        <button className="admin-button admin-button--primary" disabled={page === 'media' || page === 'cv' || (page === 'profile' && (loading || !!loadError || records.length > 0))} onClick={() => openEditor()} type="button"><Plus size={17} />{t.add}</button>
+        {page !== 'social' && <button className="admin-button admin-button--primary" disabled={page === 'media' || page === 'cv' || (page === 'profile' && (loading || !!loadError || records.length > 0))} onClick={() => openEditor()} type="button"><Plus size={17} />{t.add}</button>}
       </div>
       {page === 'media' && <MediaSelectionCard />}
       <section className="admin-panel admin-table-panel">
         <div className="admin-table-toolbar">
+          <button className="admin-row-action" type="button" disabled={loading}
+            onClick={() => setRevision(value => value + 1)}>{locale === 'id' ? 'Muat ulang' : 'Refresh'}</button>
           <label className="admin-table-search"><Search size={16} /><input onChange={event => { setQuery(event.target.value); setPageIndex(0) }} placeholder={t.search} value={query} /></label>
           <select aria-label={t.status} className="admin-filter" onChange={event => { setStatusFilter(event.target.value); setPageIndex(0) }} value={statusFilter}>
             <option value="all">{t.all}</option><option value="draft">{t.draft}</option><option value="published">{t.publishedState}</option><option value="archived">{t.archived}</option>
@@ -738,22 +807,22 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
                 <td><code>{record.slug ?? record.id.slice(0, 8)}</code></td>
                 <td><span className={`admin-state-tag is-${recordStatus(record)}`}>{recordStatus(record)}</span></td>
                 <td>{typeof record.sortOrder === 'number' ? record.sortOrder : '—'}</td>
-                <td>
+                <td><div className="admin-row-actions">
                   {(page === 'profile' || ['draft', 'published', 'published-with-draft'].includes(record.status ?? '')) && page !== 'media' && page !== 'cv' &&
-                    <button className="admin-row-action" onClick={() => void loadEditor(record)} type="button">
-                      {page !== 'profile' && record.status === 'published'
+                    <button className="admin-row-action" disabled={!!loadingEditor} onClick={() => void loadEditor(record)} type="button">
+                      {loadingEditor === record.id ? (locale === 'id' ? 'Memuat...' : 'Loading...') : page !== 'profile' && record.status === 'published'
                         ? (locale === 'id' ? 'Mulai draf' : 'Start draft')
                         : (locale === 'id' ? 'Lihat / edit' : 'View / edit')}
                     </button>}
                   {page !== 'media' && page !== 'cv' && ['draft', 'published-with-draft'].includes(record.status ?? '') && <button className="admin-row-action"
-                    onClick={() => setPublishTarget({ record, action: 'publish' })} type="button">{t.publish}</button>}
+                    onClick={() => { setToast(''); setPublishTarget({ record, action: 'publish' }) }} type="button">{t.publish}</button>}
                   {page !== 'profile' && page !== 'media' && page !== 'cv' && ['archived', 'unpublished'].includes(record.status ?? '') &&
                     <button className="admin-row-action" onClick={() => void restoreDraft(record)} type="button">{locale === 'id' ? 'Pulihkan draf' : 'Restore draft'}</button>}
                   {page !== 'media' && page !== 'cv' && ['published', 'published-with-draft'].includes(record.status ?? '') &&
-                    <button className="admin-row-action" onClick={() => setPublishTarget({ record, action: 'unpublish' })} type="button">{locale === 'id' ? 'Tarik publikasi' : 'Unpublish'}</button>}
+                    <button className="admin-row-action" onClick={() => { setToast(''); setPublishTarget({ record, action: 'unpublish' }) }} type="button">{locale === 'id' ? 'Tarik publikasi' : 'Unpublish'}</button>}
                   {page !== 'profile' && page !== 'media' && page !== 'cv' && record.status !== 'archived' &&
-                    <button className="admin-row-action" onClick={() => setPublishTarget({ record, action: 'archive' })} type="button">{locale === 'id' ? 'Arsipkan' : 'Archive'}</button>}
-                </td>
+                    <button className="admin-row-action" onClick={() => { setToast(''); setPublishTarget({ record, action: 'archive' }) }} type="button">{locale === 'id' ? 'Arsipkan' : 'Archive'}</button>}
+                </div></td>
               </tr>)}
               {!loading && visible.length === 0 && <tr><td colSpan={5}><div className="admin-empty-table">{loadError ? <><ShieldAlert size={20} /><strong>{t.loadFailed}</strong><span>{t.apiUnavailable}</span></> : <><CircleDashed size={20} /><strong>{t.noRecords}</strong></>}</div></td></tr>}
             </tbody>
@@ -761,34 +830,68 @@ function ModulePage({ page }: { page: Exclude<PageKey, 'dashboard' | 'security'>
         </div>
         <div className="admin-table-pagination"><span>{filtered.length} {t.content.toLocaleLowerCase()}</span><div><span>{t.page} {Math.min(pageIndex + 1, pageCount)} {t.of} {pageCount}</span><button aria-label="Previous page" disabled={pageIndex === 0} onClick={() => setPageIndex(value => Math.max(0, value - 1))} type="button"><ChevronLeft size={16} /></button><button aria-label="Next page" disabled={pageIndex + 1 >= pageCount} onClick={() => setPageIndex(value => Math.min(pageCount - 1, value + 1))} type="button"><ChevronRight size={16} /></button></div></div>
       </section>
-      {editorOpen && <div className="admin-drawer-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) closeEditor() }}>
-        <aside aria-labelledby="admin-editor-title" aria-modal="true" className="admin-editor-drawer" role="dialog">
-          <div className="admin-editor-header"><div><p className="admin-eyebrow">{locale === 'id' ? 'EDITOR TERSTRUKTUR' : 'STRUCTURED EDITOR'}</p><h2 id="admin-editor-title">{t.editorTitle}</h2></div><button aria-label={t.close} className="admin-compact-button" onClick={closeEditor} type="button">×</button></div>
-          <p className="admin-editor-disclaimer"><AlertCircle size={16} />{t.safeDraft}</p>
+      {editorOpen && <StudioDialog label={t.editorTitle} className="admin-editor-drawer" close={closeEditor}>
+          <div className="admin-editor-header"><div><p className="admin-eyebrow">{locale === 'id' ? 'EDITOR TERSTRUKTUR' : 'STRUCTURED EDITOR'}</p><h2 id="admin-editor-title">{t.editorTitle}</h2></div><button aria-label={t.close} className="admin-compact-button" onClick={closeEditor} type="button">&times;</button></div>
           <div aria-label="Content language" className="admin-language-tabs" role="tablist">
             <button aria-selected={editorLocale === 'en'} onClick={() => setEditorLocale('en')} role="tab" type="button">{t.english}</button>
             <button aria-selected={editorLocale === 'id'} onClick={() => setEditorLocale('id')} role="tab" type="button">{t.indonesian}</button>
           </div>
-          <form className="admin-editor-form" onSubmit={event => void saveDraft(event)}>
+          <form className="admin-editor-form" onSubmit={event => void saveDraft(event)} onKeyDown={event => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+              event.preventDefault()
+              event.currentTarget.requestSubmit()
+            }
+          }}>
+            <div className="admin-editor-body">
             <fieldset>
-              <legend>{editorLocale === 'id' ? t.sharedFields : t.sharedFields}</legend>
-              {definition.fields.map(field => {
+              <legend>{t.sharedFields}</legend>
+              {(['shared', 'localized'] as const).map(group => <div className="admin-editor-fields" key={group}>
+                {group === 'localized' && definition.fields.some(field => field.group === group) && <h3>{locale === 'id' ? 'Konten terjemahan' : 'Localized content'}</h3>}
+                {definition.fields.filter(field => group === 'localized' ? field.group === group : field.group !== 'localized').map(field => {
                 const label = locale === 'id' ? field.id : field.en
                 const valueKey = field.group === 'slug' ? 'slug' : field.group === 'shared' ? `shared.${field.key}` : `${editorLocale}.${field.key}`
+                const value = formValues[valueKey] ?? ''
+                const immutableSlug = field.group === 'slug' && !!editorId
+                const invalid = !immutableSlug && !isValidFieldValue(field, value) && (value !== '' || !!editorError)
+                const hintId = 'admin-field-' + valueKey
                 const onChange = (value: string) => setFormValues(values => ({ ...values, [valueKey]: value }))
                 const input = field.valueType === 'boolean'
-                  ? <select onChange={event => onChange(event.target.value)} value={formValues[valueKey] ?? ''}><option value="">{locale === 'id' ? 'Pilih' : 'Select'}</option><option value="true">true</option><option value="false">false</option></select>
+                  ? <select aria-invalid={invalid} aria-describedby={invalid ? hintId : undefined} onChange={event => onChange(event.target.value)} value={formValues[valueKey] ?? ''}><option value="">{locale === 'id' ? 'Pilih' : 'Select'}</option><option value="true">true</option><option value="false">false</option></select>
                   : field.multiline
-                    ? <textarea onChange={event => onChange(event.target.value)} rows={4} value={formValues[valueKey] ?? ''} />
-                    : <input inputMode={field.valueType === 'number' ? 'numeric' : 'text'} onChange={event => onChange(event.target.value)} value={formValues[valueKey] ?? ''} />
-                return <label className="admin-field" key={field.key}><span>{label}{field.group === 'shared' && <small> · {locale === 'id' ? 'bersama' : 'shared'}</small>}</span>{input}</label>
-              })}
+                    ? <textarea aria-invalid={invalid} aria-describedby={invalid ? hintId : undefined} onChange={event => onChange(event.target.value)} rows={4} value={formValues[valueKey] ?? ''} />
+                    : <input aria-invalid={invalid} aria-describedby={invalid ? hintId : undefined} readOnly={immutableSlug} required={(field.group === 'slug' && !editorId) || (page === 'profile' && field.key === 'name')} inputMode={field.valueType === 'number' ? 'numeric' : 'text'} onChange={event => onChange(event.target.value)} value={formValues[valueKey] ?? ''} />
+                return <label className="admin-field" key={field.key}><span>{label}{field.group === 'shared' && <small> · {locale === 'id' ? 'bersama' : 'shared'}</small>}</span>{input}{immutableSlug && <small>{locale === 'id' ? 'Slug ditetapkan saat proyek dibuat.' : 'The slug is set when the project is created.'}</small>}{invalid && <small id={hintId}>{locale === 'id' ? 'Format nilai tidak valid.' : 'Invalid value format.'}</small>}</label>
+                })}
+              </div>)}
             </fieldset>
-            <div className="admin-editor-preview"><p className="admin-eyebrow">{t.preview}</p><strong>{formValues[`${editorLocale}.title`] || formValues[`${editorLocale}.name`] || formValues[`${editorLocale}.headline`] || (locale === 'id' ? 'Pratinjau konten' : 'Content preview')}</strong><p>{formValues[`${editorLocale}.description`] || formValues[`${editorLocale}.aboutDescription`] || formValues[`${editorLocale}.heroIntroduction`] || ''}</p></div>
-            <div className="admin-editor-footer"><button className="admin-button admin-button--secondary" onClick={closeEditor} type="button">{t.close}</button><button className="admin-button admin-button--primary" disabled={page === 'media' || page === 'cv'} type="submit">{t.saveDraft}</button></div>
+            {editableMedia && mediaKind && <div className="admin-editor-media">
+              <button className="admin-row-action" disabled={dirty || saving} onClick={() => setPickerOpen(true)} type="button">
+                {locale === 'id' ? 'Pilih gambar draf' : 'Select draft image'}
+              </button>
+              {dirty && <small>{locale === 'id' ? 'Simpan perubahan teks sebelum mengubah gambar.' : 'Save text changes before changing images.'}</small>}
+            </div>}
+            <div className="admin-editor-preview"><p className="admin-eyebrow">{t.preview}</p><strong>{formValues['shared.name'] || formValues[editorLocale + '.title'] || formValues[`${editorLocale}.name`] || formValues[`${editorLocale}.headline`] || (locale === 'id' ? 'Pratinjau konten' : 'Content preview')}</strong><p>{formValues[editorLocale + '.headline']}</p><p>{formValues[`${editorLocale}.description`] || formValues[editorLocale + '.intro'] || formValues[editorLocale + '.body'] || ''}</p></div>
+            </div>
+            {editorError && <p className="admin-editor-error" role="alert">{editorError}</p>}
+            <div className="admin-editor-footer"><button className="admin-button admin-button--secondary" onClick={closeEditor} type="button">{t.close}</button><button className="admin-button admin-button--primary" disabled={saving || !csrf} type="submit">{saving ? (locale === 'id' ? 'Menyimpan...' : 'Saving...') : t.saveDraft}</button></div>
           </form>
-        </aside>
-      </div>}
+      </StudioDialog>}
+      {pickerOpen && editorId && csrf && mediaKind && <DraftMediaPicker
+        kind={mediaKind} id={editorId} lock={editorLockVersion} csrf={csrf} locale={locale}
+        close={() => setPickerOpen(false)} onApplied={record => {
+          setPickerOpen(false)
+          setRevision(value => value + 1)
+          if (record) openEditor(record)
+          else setEditorOpen(false)
+          setToast(locale === 'id' ? 'Gambar dipasang ke draf.' : 'Image attached to draft.')
+        }} />}
+      {discardOpen && <StudioDialog label={locale === 'id' ? 'Buang perubahan?' : 'Discard changes?'} close={() => setDiscardOpen(false)}>
+        <h2>{locale === 'id' ? 'Buang perubahan yang belum disimpan?' : 'Discard unsaved changes?'}</h2>
+        <div className="studio-dialog-actions">
+          <button className="admin-button admin-button--secondary" onClick={() => setDiscardOpen(false)} type="button">{locale === 'id' ? 'Lanjut edit' : 'Keep editing'}</button>
+          <button className="admin-button admin-button--primary" onClick={() => { setDiscardOpen(false); setEditorOpen(false) }} type="button">{locale === 'id' ? 'Buang perubahan' : 'Discard changes'}</button>
+        </div>
+      </StudioDialog>}
       {toast && <div className="admin-toast" role="status">{toast}</div>}
     </div>
   )
@@ -832,5 +935,5 @@ function SecurityPage() {
 export default function AdminPages({ page }: { page: PageKey }) {
   if (page === 'dashboard') return <DashboardPage />
   if (page === 'security') return <SecurityPage />
-  return <ModulePage page={page} />
+  return <ModulePage key={page} page={page} />
 }

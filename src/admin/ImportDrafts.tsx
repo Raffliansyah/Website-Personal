@@ -1,4 +1,6 @@
-﻿import { useState } from 'react'
+import { StudioConfirmation } from './StudioConfirmation'
+import { useStudioConfirmation } from './useStudioConfirmation'
+import { useState } from 'react'
 import { useLocale } from '../i18n/useLocale'
 import { importCmsDraft } from './admin-api'
 import { useAdminSession } from './admin-session'
@@ -6,6 +8,8 @@ import { useAdminSession } from './admin-session'
 export default function ImportDrafts({ onComplete }: { onComplete: () => void }) {
   const { locale } = useLocale()
   const { csrf } = useAdminSession()
+  const confirmation = useStudioConfirmation()
+  const [progress, setProgress] = useState({ done: 0, total: 0 })
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState('')
   const id = locale === 'id'
@@ -13,8 +17,6 @@ export default function ImportDrafts({ onComplete }: { onComplete: () => void })
   async function importFile(file: File) {
     if (!csrf || running) return
     setRunning(true)
-    let created = 0
-    let skipped = 0
     try {
       if (file.size > 1_000_000) throw new Error(id ? 'Berkas terlalu besar.' : 'File is too large.')
       const manifest = JSON.parse(await file.text())
@@ -22,10 +24,25 @@ export default function ImportDrafts({ onComplete }: { onComplete: () => void })
         throw new Error(id ? 'Manifest tidak valid.' : 'Invalid manifest.')
       }
       const entries: unknown[] = manifest.entries
-      if (!window.confirm(id ? `Impor ${entries.length} draf privat?` : `Import ${entries.length} private drafts?`)) return
+      confirmation.request(id ? 'Impor ' + entries.length + ' draf privat?' : 'Import ' + entries.length + ' private drafts?',
+        () => void importEntries(entries, csrf))
+    } catch (error) {
+      setResult(error instanceof Error ? error.message : '')
+    } finally {
+      setRunning(false)
+    }
+  }
+
+  async function importEntries(entries: unknown[], token: string) {
+    setRunning(true)
+    setProgress({ done: 0, total: entries.length })
+    let created = 0
+    let skipped = 0
+    try {
       for (const entry of entries) {
-        if (await importCmsDraft(entry, csrf) === 'created') created++
+        if (await importCmsDraft(entry, token) === 'created') created++
         else skipped++
+        setProgress({ done: created + skipped, total: entries.length })
       }
       setResult(id ? `${created} dibuat, ${skipped} dilewati.` : `${created} created, ${skipped} skipped.`)
     } catch (error) {
@@ -48,6 +65,8 @@ export default function ImportDrafts({ onComplete }: { onComplete: () => void })
         if (file) void importFile(file)
       }} />
     </label>
+    <StudioConfirmation confirmation={confirmation} locale={locale} />
+    {running && progress.total > 0 && <progress aria-label={id ? 'Progres impor' : 'Import progress'} value={progress.done} max={progress.total} />}
     <p role="status">{running ? (id ? 'Mengimpor…' : 'Importing…') : result}</p>
   </section>
 }

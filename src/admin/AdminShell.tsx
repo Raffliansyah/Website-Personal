@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import StudioDialog from './StudioDialog'
+import { useEffect, useMemo, useState } from 'react'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
 import { Archive, Award, BriefcaseBusiness, Building2, ChevronDown, ChevronLeft, ChevronRight,
   Command, Contact, FileUser, FolderKanban, GraduationCap, LayoutDashboard, LogOut, Menu,
@@ -13,7 +14,7 @@ import { useAdminSession } from './admin-session'
 
 type AdminPageKey =
   | 'dashboard' | 'profile' | 'about' | 'experience' | 'projects' | 'skills' | 'education'
-  | 'certificates' | 'organization' | 'contact' | 'media' | 'cv' | 'settings' | 'security'
+  | 'certificates' | 'organization' | 'contact' | 'social' | 'media' | 'cv' | 'settings' | 'security'
 
 const navigation: ReadonlyArray<{
   key: AdminPageKey
@@ -23,7 +24,7 @@ const navigation: ReadonlyArray<{
   id: string
 }> = [
   { key: 'dashboard', to: '/admin', icon: LayoutDashboard, en: 'Overview', id: 'Ringkasan' },
-  { key: 'profile', to: '/admin/profile', icon: UserRound, en: 'Profile & About', id: 'Profil & Tentang' },
+  { key: 'profile', to: '/admin/profile', icon: UserRound, en: 'Profile & Hero', id: 'Profil & Hero' },
   { key: 'about', to: '/admin/about', icon: UserRound, en: 'About Me', id: 'Tentang Saya' },
   { key: 'experience', to: '/admin/experience', icon: BriefcaseBusiness, en: 'Experience', id: 'Pengalaman' },
   { key: 'projects', to: '/admin/projects', icon: FolderKanban, en: 'Projects', id: 'Proyek' },
@@ -31,7 +32,8 @@ const navigation: ReadonlyArray<{
   { key: 'education', to: '/admin/education', icon: GraduationCap, en: 'Education', id: 'Pendidikan' },
   { key: 'certificates', to: '/admin/certificates', icon: Award, en: 'Certificates', id: 'Sertifikat' },
   { key: 'organization', to: '/admin/organization', icon: Building2, en: 'Organization', id: 'Organisasi' },
-  { key: 'contact', to: '/admin/contact', icon: Contact, en: 'Contact & Social', id: 'Kontak & Sosial' },
+  { key: 'contact', to: '/admin/contact', icon: Contact, en: 'Contact', id: 'Kontak' },
+  { key: 'social', to: '/admin/social', icon: Contact, en: 'Social Links', id: 'Tautan Sosial' },
   { key: 'media', to: '/admin/media', icon: Archive, en: 'Media library', id: 'Pustaka media' },
   { key: 'cv', to: '/admin/cv', icon: FileUser, en: 'CV management', id: 'Kelola CV' },
   { key: 'settings', to: '/admin/settings', icon: Settings2, en: 'Website settings', id: 'Pengaturan situs' },
@@ -99,7 +101,10 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   }[status]
   const location = useLocation()
   const navigate = useNavigate()
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem('studio-sidebar-collapsed') === 'true' } catch { return false }
+  })
+  const [searchOpen, setSearchOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [profileOpen, setProfileOpen] = useState(false)
@@ -111,6 +116,26 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     const label = locale === 'id' ? item.id : item.en
     return label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
   })
+
+  useEffect(() => {
+    try { localStorage.setItem('studio-sidebar-collapsed', String(collapsed)) } catch { /* Optional UI preference */ }
+  }, [collapsed])
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        event.preventDefault()
+        setSearch('')
+        setSearchOpen(true)
+      }
+      if (event.key === 'Escape') {
+        setProfileOpen(false)
+        setMobileOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   async function handleSignOut() {
     if (!csrf) return
@@ -135,10 +160,14 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           <span className="admin-brand-copy"><strong>Portfolio Studio</strong><small>{text.workspace}</small></span>
         </Link>
         <nav aria-label="Admin navigation" className="admin-nav">
-          <p className="admin-nav-label">{locale === 'id' ? 'MANAJEMEN' : 'MANAGEMENT'}</p>
-          {filteredNavigation.map(item => {
+          {navigation.map(item => {
             const Icon = item.icon
             return (
+              <div key={item.key}>
+                {(item.key === 'dashboard' || item.key === 'profile' || item.key === 'media' || item.key === 'settings') &&
+                  <p className="admin-nav-label">{{ dashboard: locale === 'id' ? 'RUANG KERJA' : 'WORKSPACE',
+                    profile: locale === 'id' ? 'KONTEN' : 'CONTENT', media: locale === 'id' ? 'ASET' : 'ASSETS',
+                    settings: locale === 'id' ? 'PENGATURAN' : 'SETTINGS' }[item.key]}</p>}
               <NavLink
                 aria-label={locale === 'id' ? item.id : item.en}
                 className={({ isActive }) => `admin-nav-link${isActive ? ' is-active' : ''}`}
@@ -151,6 +180,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
                 <Icon aria-hidden="true" size={18} />
                 <span>{locale === 'id' ? item.id : item.en}</span>
               </NavLink>
+              </div>
             )
           })}
         </nav>
@@ -186,11 +216,11 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             </div>
           </div>
           <div className="admin-topbar-actions">
-            <label className="admin-search">
+            <button aria-label={text.search} className="admin-search studio-search-button"
+              onClick={() => { setSearch(''); setSearchOpen(true) }} type="button">
               <Search aria-hidden="true" size={16} />
-              <input aria-label={text.search} onChange={event => setSearch(event.target.value)} placeholder={text.search} value={search} />
-              <kbd><Command size={12} /> K</kbd>
-            </label>
+              <span>{text.search}</span><kbd><Command size={12} /> K</kbd>
+            </button>
             <button aria-label={text.language} className="admin-compact-button" onClick={toggleLocale} type="button">
               {locale.toUpperCase()}
             </button>
@@ -221,6 +251,23 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         </header>
         <main className="admin-content">{children}</main>
       </div>
+      {searchOpen && <StudioDialog label={text.search} close={() => setSearchOpen(false)}>
+        <form onSubmit={event => {
+          event.preventDefault()
+          if (filteredNavigation[0]) {
+            navigate(filteredNavigation[0].to)
+            setSearchOpen(false)
+          }
+        }}>
+          <label className="admin-field"><span>{text.search}</span><input onChange={event => setSearch(event.target.value)} value={search} /></label>
+        </form>
+        <nav className="studio-search-results" aria-label={text.search}>
+          {filteredNavigation.map(item => <Link className="admin-nav-link" key={item.key} onClick={() => setSearchOpen(false)} to={item.to}>
+            <item.icon size={18} />{item[locale]}
+          </Link>)}
+          {!filteredNavigation.length && <p>{locale === 'id' ? 'Halaman tidak ditemukan.' : 'No matching pages.'}</p>}
+        </nav>
+      </StudioDialog>}
       {toast && <div className="admin-toast" role="status">{toast}</div>}
     </div>
   )

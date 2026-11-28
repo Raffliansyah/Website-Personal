@@ -54,7 +54,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function parseCmsRecord(value: unknown): CmsRecord | undefined {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.kind !== 'string') return undefined
-  if (value.payload !== undefined && !isRecord(value.payload)) return undefined
+  if (value.payload != null && !isRecord(value.payload)) return undefined
   return {
     id: value.id,
     kind: value.kind,
@@ -206,6 +206,12 @@ export async function listCmsContent(kind: CmsContentKind): Promise<CmsListResul
 }
 
 export async function readCmsContent(kind: CmsContentKind, id: string): Promise<CmsRecord> {
+  if (kind === 'profile') {
+    const { items } = await readCmsListPage(kind, 1)
+    const profile = items.find(item => item.id === id)
+    if (!profile) throw new AdminApiError('The profile was not found.', 404, 'NOT_FOUND')
+    return profile
+  }
   const result = parseCmsRecord(await requestJson(`/api/admin/v1/cms/content/${kind}/${encodeURIComponent(id)}`))
   if (!result) throw new AdminApiError('The content response has an invalid shape.', 502, 'INVALID_RESPONSE')
   return result
