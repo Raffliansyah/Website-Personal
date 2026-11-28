@@ -71,7 +71,7 @@ test('frontend and shared TypeScript imports stay inside the browser boundary', 
 
 test('isolated in-memory invalid imports trigger the boundary check', () => {
   const fixture = resolve(src, 'isolated-boundary-fixture.ts')
-  for (const specifier of ['node:crypto', 'crypto', '../server/config/runtime.ts', '../api/[...path].ts?raw',
+  for (const specifier of ['node:crypto', 'crypto', '../server/config/runtime.ts', '../api/handler.ts?raw',
     '../server/security/locator-crypto.ts', '../server/auth/identity.ts']) {
     assert.throws(() => walk(fixture, new Set(), new Map([[fixture, `import '${specifier}'`]])), /browser/)
   }

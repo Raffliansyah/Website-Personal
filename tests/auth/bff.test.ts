@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
 import { after, before, test } from 'node:test'
-import platform from '../../api/[...path].ts'
+import platform from '../../api/handler.ts'
 import { parseRuntimeConfig } from '../../server/config/runtime.ts'
 import { createAuthHandler } from '../../server/http/auth-handler.ts'
 import { BODY_LIMIT, HttpError, readJsonObject, requireOrigin } from '../../server/http/boundary.ts'
