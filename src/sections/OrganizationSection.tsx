@@ -1,30 +1,41 @@
-import Badge from '../components/ui/Badge';
-import Card from '../components/ui/Card';
-import SectionHeading from '../components/ui/SectionHeading';
+import { m, useReducedMotion } from 'motion/react';
+import { AudioLines, Image, Tent } from 'lucide-react';
 import { organizations } from '../data/organizations';
+import { useLocale } from '../i18n/useLocale';
+import SectionHeading from '../components/layout/SectionHeading';
 
 export default function OrganizationSection() {
+  const { locale, t } = useLocale();
+  const reduceMotion = useReducedMotion();
+
   return (
-    <section id="organization" className="section">
-      <SectionHeading eyebrow="Organization" title="Organizational Experience" />
-
-      <div className="organization-list">
-        {organizations.map((org) => (
-          <Card as="article" className="organization-card" key={org.id}>
-            <div className="organization-period">{org.period}</div>
-
-            <div>
-              <h3>{org.role}</h3>
-              <h4>{org.name}</h4>
-              <p>{org.desc}</p>
-
-              <div className="chips">
-                {org.tags.map((tag) => (
-                  <Badge key={tag}>{tag}</Badge>
-                ))}
-              </div>
+    <section aria-labelledby="community-title" className="page-section community-section section-shell" id="community">
+      <SectionHeading description="communityBody" eyebrow="communityEyebrow" headingId="community-title" number="06" title="communityTitle" />
+      <div className="community-list">
+        {organizations.map((organization, index) => (
+          <m.article
+            className="community-row"
+            initial={reduceMotion ? false : { opacity: 1, x: index % 2 ? 14 : -14 }}
+            key={organization.id}
+            transition={{ duration: reduceMotion ? 0 : 0.5, delay: index * 0.08 }}
+            viewport={{ once: true, amount: 0.2 }}
+            whileInView={{ opacity: 1, x: 0 }}
+          >
+            <div className="community-row-icon">{organization.id === 'unas-choir'
+              ? <AudioLines aria-hidden="true" size={54} strokeWidth={1} />
+              : <Tent aria-hidden="true" size={54} strokeWidth={1} />}</div>
+            <div className="community-row-main">
+              <span className="eyebrow">{organization.period[locale]}</span>
+              <h3>{organization.name}</h3>
+              <p>{organization.description[locale]}</p>
             </div>
-          </Card>
+            <div className="community-row-role">
+              <strong>{organization.role[locale]}</strong>
+            </div>
+            {organization.photos?.length ? <div aria-label={t('communityMediaLabel')} className="community-photos">
+              {organization.photos.map(photo => <img key={photo.src} alt={photo.alt[locale]} src={photo.src} loading="lazy" />)}
+            </div> : <div aria-hidden="true" className="community-media-ready"><Image size={17} /><span>{t('communityMediaLabel')}</span></div>}
+          </m.article>
         ))}
       </div>
     </section>

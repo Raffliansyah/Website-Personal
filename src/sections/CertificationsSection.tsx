@@ -1,20 +1,32 @@
-import Card from '../components/ui/Card';
-import SectionHeading from '../components/ui/SectionHeading';
+import { Award } from 'lucide-react';
+import SectionHeading from '../components/layout/SectionHeading';
+import { lazy, Suspense } from 'react';
 import { certifications } from '../data/certifications';
+import { useLocale } from '../i18n/useLocale';
+
+const CertificateViewer = lazy(() => import('../components/certificates/CertificateViewer'));
 
 export default function CertificationsSection() {
-  return (
-    <section className="section certification-section">
-      <SectionHeading eyebrow="Certification" title="Certifications" />
+  const { locale, t } = useLocale();
 
-      <Card className="cert-grid">
-        {certifications.map((certification) => (
-          <div key={certification.id}>
-            <h3>{certification.title}</h3>
-            <p>{certification.description}</p>
-          </div>
+  return (
+    <section aria-labelledby="credentials-title" className="page-section credentials-section section-shell" id="credentials">
+      <SectionHeading description="credentialsBody" eyebrow="credentialsEyebrow" headingId="credentials-title" number="05" title="credentialsTitle" />
+      <ul className="credential-index">
+        {certifications.filter(item => !item.asset).map(item => (
+          <li key={item.id}><Award aria-hidden="true" size={21} /><div>
+            <h3>{item.title[locale]}</h3>
+            {item.issuer && <p>{item.issuer}</p>}
+            {item.issuedAt && <time>{item.issuedAt}</time>}
+            {item.credentialId && <p>{item.credentialId}</p>}
+          </div></li>
         ))}
-      </Card>
+      </ul>
+      {certifications.some(item => item.asset) ? (
+        <Suspense fallback={<p role="status">{t('credentialsTitle')}…</p>}><CertificateViewer /></Suspense>
+      ) : (
+        <p className="credentials-availability">{t('credentialsEmpty')}</p>
+      )}
     </section>
   );
 }

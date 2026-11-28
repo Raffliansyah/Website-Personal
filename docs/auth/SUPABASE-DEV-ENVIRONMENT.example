@@ -1,0 +1,52 @@
+# Copy locally only after hosted preflight and owner approval.
+# This file is a template; do not put real passwords in it or commit a filled copy.
+APP_ENV=hosted-development
+APP_ORIGIN=https://<approved-development-origin>
+AUTH_MODE=disabled
+AUTH_PROVIDER_MODE=disabled
+AUTH_DATABASE_MODE=disabled
+HOSTED_DATABASE_MODE=disabled
+
+SUPABASE_PROJECT_REF=fmlbqctyuzasfrnvnmgr
+SUPABASE_URL=https://fmlbqctyuzasfrnvnmgr.supabase.co
+
+# Only for a separately approved Auth runtime. Keep server-side; never VITE_*.
+# SUPABASE_PUBLISHABLE_KEY=<Dashboard publishable key>
+
+# These identities are proposed separate login roles and do not yet exist
+# unless provisioned by a separately approved hosted operation.
+# URL-encode the password. Never use the postgres or service_role identity.
+DB_AUTH_URL=postgresql://portfolio_auth_runtime.fmlbqctyuzasfrnvnmgr:<encoded-password>@aws-1-ap-southeast-2.pooler.supabase.com:5432/postgres
+DB_CMS_URL=postgresql://portfolio_cms_runtime.fmlbqctyuzasfrnvnmgr:<encoded-password>@aws-1-ap-southeast-2.pooler.supabase.com:5432/postgres
+DB_PROJECTION_URL=postgresql://portfolio_projection_runtime.fmlbqctyuzasfrnvnmgr:<encoded-password>@aws-1-ap-southeast-2.pooler.supabase.com:5432/postgres
+DB_AUTH_POOL_MAX=1
+DB_CMS_POOL_MAX=1
+DB_PROJECTION_POOL_MAX=1
+
+# Set exactly one source: DB_TLS_CA_FILE for local development or
+# DB_TLS_CA_PEM in a server-side deployment secret store. Never use VITE_*.
+DB_TLS_CA_FILE=C:\Users\<your-user>\Documents\Supabase-Certificates\portfolio-v2-dev\prod-ca-2021.crt
+# DB_TLS_CA_PEM=<contents of the trusted root certificate>
+
+# Keep the disabled defaults above through hosted preflight. After separate
+# authorization, both runtime migrations and the distinct capability logins
+# must be in place before switching to the following server-only values.
+# AUTH_MODE=enabled
+# AUTH_PROVIDER_MODE=supabase-development
+# AUTH_DATABASE_MODE=postgres
+# HOSTED_DATABASE_MODE=supabase-development
+#
+# Each key below is 32 random bytes encoded as unpadded base64url.
+# Use separate keys per purpose. Keyrings use key-id:key entries separated by commas.
+# The active locator keyring must include the key used to encrypt the owner locator.
+# AUTH_LOCATOR_ACTIVE_KEY_ID=<key-id>
+# AUTH_LOCATOR_KEYS=<key-id>:<base64url-key>
+# AUTH_TOKEN_ACTIVE_KEY_ID=<key-id>
+# AUTH_TOKEN_KEYS=<key-id>:<base64url-key>
+# AUTH_SESSION_DIGEST_KEY=<base64url-key>
+# AUTH_CSRF_KEY=<base64url-key>
+# AUTH_RATE_KEY=<base64url-key>
+
+# Vite local HTTPS only. Use approved localhost PEM files outside the project.
+# DEV_HTTPS_TLS_CERT_FILE=<absolute certificate path>
+# DEV_HTTPS_TLS_KEY_FILE=<absolute private key path>

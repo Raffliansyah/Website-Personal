@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$RunDisposable)
+param([switch]$RunDisposable, [switch]$WithOwnerLocator)
 
 $ErrorActionPreference = 'Stop'
 if (-not $RunDisposable) { throw 'Explicit -RunDisposable is required.' }
@@ -18,8 +18,24 @@ foreach ($file in $expected.Keys) {
     $actual = (Get-FileHash -LiteralPath (Join-Path $repo "supabase/migrations/$file")).Hash
     if ($actual -ne $expected[$file]) { throw "Unexpected migration checksum: $file" }
 }
-if (@(Get-ChildItem -LiteralPath (Join-Path $repo 'supabase/migrations') -Filter '*.sql').Count -ne 4) {
-    throw 'Expected exactly four approved migrations.'
+$locatorMigration = '20261127000500_owner_identity_locator.sql'
+$cmsMigration = '20261128000600_cms_content_operations.sql'
+$authMigration = '20261129000700_auth_session_runtime.sql'
+$profileAdminMigration = '20261129000800_studio_runtime_integration.sql'
+$contentCreateMigration = '20261129000900_cms_studio_operations.sql'
+$plan = & (Join-Path $repo 'supabase/scripts/Get-MigrationPlan.ps1')
+if (($plan.Migrations.File -join ',') -cne ((@($expected.Keys) + $locatorMigration + $cmsMigration + $authMigration + $profileAdminMigration + $contentCreateMigration) -join ',')) {
+    throw 'Unexpected migration inventory.'
+}
+if ($plan.Migrations[4].SHA256 -cne '7C7C2FC5CA247248C6EC626A37CF15CBB20AF8D6027D89CE6027DD6C348E3C89') {
+    throw 'Unexpected owner locator migration checksum.'
+}
+# Keep the original checkpoint and the current supplied 006 revision explicit.
+if ($plan.Migrations[5].SHA256 -cnotin @(
+    '869563927D295A298DDCC73F5EDD4E9A81E7FF6DDD5FE4CAB9A35A8471B6AA0A',
+    'A94FF3AB3F2BCDF5E6F49BF325A92E2FD2FDC774E39DEE306159150B9461CA61'
+)) {
+    throw 'Unexpected CMS content operations migration checksum.'
 }
 
 function Invoke-PgTool([string]$Tool, [string[]]$Arguments) {
@@ -38,7 +54,7 @@ function Invoke-ClusterControl([string]$Arguments) {
     } finally { $process.Dispose() }
 }
 function Invoke-Sql([string]$Database, [string[]]$Arguments) {
-    $connection = "host=127.0.0.1 port=$port dbname=$Database user=portfolio_test connect_timeout=4 sslmode=disable"
+    $connection = "host=127.0.0.1 port=$port dbname=$Database user=portfolio_test connect_timeout=10 sslmode=disable"
     Invoke-PgTool 'psql' (@('-X','-w','-v','ON_ERROR_STOP=1','-d',$connection) + $Arguments)
 }
 function Initialize-GuardedCluster([string]$Root) {
@@ -93,7 +109,7 @@ function Invoke-ExpectedSeedDenial([string]$Nonce, [string]$ExpectedText) {
     try {
         $ErrorActionPreference = 'Continue'
         $attempt = & (Join-Path $bin 'psql.exe') -X -w -v ON_ERROR_STOP=1 -v "fixture_nonce=$Nonce" `
-            -d "host=127.0.0.1 port=$port dbname=portfolio_05r_test user=portfolio_test connect_timeout=4 sslmode=disable" `
+            -d "host=127.0.0.1 port=$port dbname=portfolio_05r_test user=portfolio_test connect_timeout=10 sslmode=disable" `
             -f supabase/tests/test_foundation_integration.sql 2>&1
         $code = $LASTEXITCODE
     } finally { $ErrorActionPreference = $prior }
@@ -206,9 +222,9 @@ function Assert-ManifestDenial([object[]]$Manifest, [string]$Root, [string]$Expe
 }
 
 function Invoke-IndependentRecovery([string]$Source, [string]$SourceNonce, [string]$SourceRoot,
-    [string]$Catalog, [string]$Definitions) {
+    [string]$Catalog, [string]$Definitions, [switch]$WithCms) {
     Assert-Isolated $Source $SourceNonce $SourceRoot
-    $sourceConnection = "host=127.0.0.1 port=$port dbname=$Source user=portfolio_test connect_timeout=4 sslmode=disable"
+    $sourceConnection = "host=127.0.0.1 port=$port dbname=$Source user=portfolio_test connect_timeout=10 sslmode=disable"
     $expectedDigest = Get-ExactDigest $Source
     $backup = Join-Path $SourceRoot 'synthetic.dump'
     $sourcePassfile = $env:PGPASSFILE
@@ -220,6 +236,7 @@ function Invoke-IndependentRecovery([string]$Source, [string]$SourceNonce, [stri
     New-Item -ItemType Directory -Path $root | Out-Null
     try {
         Initialize-GuardedCluster $root
+        Write-Host 'PASS recovery cluster startup'
         Initialize-SyntheticRoles
         Invoke-Sql postgres @('-c',"CREATE DATABASE $bootstrapDb OWNER portfolio_migrator") | Out-Null
         Invoke-Sql postgres @('-c',"COMMENT ON DATABASE $bootstrapDb IS '$nonce'") | Out-Null
@@ -229,9 +246,20 @@ function Invoke-IndependentRecovery([string]$Source, [string]$SourceNonce, [stri
         foreach ($migration in @($expected.Keys)[0..1]) {
             Invoke-Sql $bootstrapDb @('-1','-c','SET ROLE portfolio_migrator','-f',"supabase/migrations/$migration") | Out-Null
         }
+        Invoke-Sql postgres @('-c','SET ROLE portfolio_migrator; GRANT portfolio_auth_owner,portfolio_cms_owner,portfolio_projection_owner TO portfolio_migrator WITH INHERIT FALSE, SET FALSE;') | Out-Null
         Invoke-Sql $bootstrapDb @('-f','supabase/tests/verify_database_security.sql') | Out-Null
+        # Match the allowlisted historical revisions' fixture-only grant edges.
+        # These grants target migration/test identities, never the runtime logins.
+        if ($WithCms -and $plan.Migrations[5].SHA256 -ceq 'A94FF3AB3F2BCDF5E6F49BF325A92E2FD2FDC774E39DEE306159150B9461CA61') {
+            Invoke-Sql postgres @('-c','SET ROLE portfolio_migrator; GRANT portfolio_projection_owner TO portfolio_migrator WITH INHERIT FALSE, SET TRUE;') | Out-Null
+        }
+        if ($WithCms -and $plan.Migrations[7].SHA256 -ceq 'E4C65F02726C88530F41C3CF4176965705417A2842E9AD35371C9909D1078C34') {
+            Invoke-Sql postgres @('-c','GRANT portfolio_auth_owner TO portfolio_test WITH INHERIT FALSE, SET FALSE, ADMIN FALSE;') | Out-Null
+        }
+        Write-Host 'PASS recovery globals and bootstrap'
         Invoke-Sql postgres @('-c',"CREATE DATABASE $restore OWNER portfolio_migrator TEMPLATE template0") | Out-Null
         Invoke-Sql postgres @('-c',"COMMENT ON DATABASE $restore IS '$nonce'") | Out-Null
+        Write-Host 'PASS recovery destination creation'
         Assert-Isolated $restore $nonce $root
         if ((Invoke-Sql $restore @('-At','-c',"SELECT count(*) FROM pg_namespace WHERE nspname IN ('auth','cms','private','api','fixture_control')")) -ne '0') {
             throw 'Recovery destination is not empty.'
@@ -250,7 +278,7 @@ function Invoke-IndependentRecovery([string]$Source, [string]$SourceNonce, [stri
             $env:PGPASSFILE = $recoveryPassfile
         }
         Assert-Isolated $restore $nonce $root
-        $destConnection = "host=127.0.0.1 port=$port dbname=$restore user=portfolio_test connect_timeout=4 sslmode=disable"
+        $destConnection = "host=127.0.0.1 port=$port dbname=$restore user=portfolio_test connect_timeout=10 sslmode=disable"
         $timer = [Diagnostics.Stopwatch]::StartNew()
         Invoke-PgTool pg_restore @('-w','--exit-on-error','--single-transaction','-d',$destConnection,$backup) | Out-Null
         $timer.Stop()
@@ -269,9 +297,16 @@ function Invoke-IndependentRecovery([string]$Source, [string]$SourceNonce, [stri
                 $restoredConstraints = $after.constraintDefinitions | ForEach-Object { $_ -join ' / ' }
                 Compare-Object $sourceConstraints $restoredConstraints | Format-Table -Wrap | Out-Host
             }
+            if ($different -contains 'memberships') {
+                Write-Host 'Source memberships:' ($before.memberships | ForEach-Object { $_ -join '|' })
+                Write-Host 'Recovery memberships:' ($after.memberships | ForEach-Object { $_ -join '|' })
+            }
             throw "Independent recovery security definitions differ: $($different -join ', ')."
         }
         Invoke-Sql $restore @('-f','supabase/tests/verify_storage_foundation.sql') | Out-Null
+        if ($WithCms) {
+            Invoke-Sql $restore @('-f','supabase/tests/verify_cms_content_operations.sql') | Out-Null
+        }
         Invoke-Sql $restore @('-c',@'
 DO $check$
 DECLARE
@@ -352,8 +387,29 @@ function Invoke-FoundationRun([int]$RunNumber) {
         }
 
         Assert-Isolated $source $nonce $root
+        if ($WithOwnerLocator) {
+            $locatorDatabase = 'portfolio_locator_' + ([guid]$nonce).ToString('N')
+            Invoke-Sql postgres @('-c',"ALTER DATABASE $source RENAME TO $locatorDatabase") | Out-Null
+            Assert-Isolated $locatorDatabase $nonce $root
+            Invoke-Sql $locatorDatabase @('-1','-c','SET ROLE portfolio_migrator','-f',"supabase/migrations/$locatorMigration") | Out-Null
+            Invoke-Sql $locatorDatabase @('-f','supabase/tests/verify_owner_identity_locator.sql','-f','supabase/tests/test_owner_identity_locator.sql') | Out-Host
+            Invoke-Sql $locatorDatabase @('-1','-c','SET ROLE portfolio_migrator','-f',"supabase/migrations/$cmsMigration") | Out-Null
+            Invoke-Sql $locatorDatabase @('-f','supabase/tests/verify_cms_content_operations.sql') | Out-Host
+            Invoke-Sql $locatorDatabase @('-1','-c','SET ROLE portfolio_migrator','-f',"supabase/migrations/$authMigration") | Out-Null
+            Invoke-Sql $locatorDatabase @('-1','-c','SET ROLE portfolio_migrator','-f',"supabase/migrations/$profileAdminMigration") | Out-Null
+            Invoke-Sql $locatorDatabase @('-f','supabase/tests/verify_auth_session_runtime.sql','-f','supabase/tests/test_auth_session_runtime.sql') | Out-Host
+            Invoke-Sql $locatorDatabase @('-1','-c','SET ROLE portfolio_migrator','-f',"supabase/migrations/$contentCreateMigration") | Out-Null
+            Invoke-Sql postgres @('-c',"ALTER DATABASE $locatorDatabase RENAME TO $source") | Out-Null
+            Assert-Isolated $source $nonce $root
+        }
         if ($RunNumber -eq 1) {
             Invoke-Sql $source @('-f','supabase/tests/test_profile_publication.sql','-f','supabase/tests/test_storage_foundation.sql') | Out-Null
+            if ($WithOwnerLocator) {
+                Invoke-Sql $source @('-f','supabase/tests/test_cms_content_operations.sql') | Out-Host
+                Assert-Isolated $source $nonce $root
+                & node --experimental-strip-types 'supabase/tests/test_hosted_runtime_roles.mjs' $nonce
+                if ($LASTEXITCODE -ne 0) { throw 'Hosted runtime role regression failed.' }
+            }
             foreach ($suite in 'test_profile_concurrency.mjs','test_storage_concurrency.mjs') {
                 Assert-Isolated $source $nonce $root
                 & node "supabase/tests/$suite"
@@ -380,11 +436,15 @@ SELECT jsonb_build_object(
 )
 '@)
         Invoke-Sql $source @('-f','supabase/tests/verify_storage_foundation.sql') | Out-Null
+        if ($WithOwnerLocator) {
+            Invoke-Sql $source @('-f','supabase/tests/verify_cms_content_operations.sql') | Out-Null
+        }
         $summary.catalog = Get-SecurityCatalog $source
         Write-Host "PASS run $RunNumber wrong nonce, repeat seed denial, integrated profile/CV and final-state verifier"
 
         if ($RunNumber -eq 1) {
-            $recovery = Invoke-IndependentRecovery $source $nonce $root $summary.catalog (Get-SecurityDefinitions $source)
+            $recovery = Invoke-IndependentRecovery $source $nonce $root $summary.catalog `
+                (Get-SecurityDefinitions $source) -WithCms:$WithOwnerLocator
             $summary.backupBytes = $recovery.backupBytes
             $summary.restoreMs = $recovery.restoreMs
 

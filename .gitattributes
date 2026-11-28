@@ -1,0 +1,2 @@
+# Preserve exact bytes of database migrations
+supabase/migrations/*.sql -text

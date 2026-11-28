@@ -104,8 +104,15 @@ const setup = run(`DO $guard$ BEGIN
     END IF;
 END $guard$;
 INSERT INTO auth.users(id) VALUES (${quote(auth)});
-INSERT INTO private.admin_account(id,auth_user_id,username_norm,enabled,disabled_at)
-VALUES(${quote(owner)},${quote(auth)},'fixture',true,NULL);
+INSERT INTO private.admin_account(id,auth_user_id,username_norm)
+VALUES(${quote(owner)},${quote(auth)},'fixture');
+DO $locator$ BEGIN
+    IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema='private'
+        AND table_name='admin_account' AND column_name='locator_envelope') THEN
+        UPDATE private.admin_account SET locator_envelope=decode('01'||repeat('00',32),'hex'),locator_key_id='fixture';
+    END IF;
+END $locator$;
+UPDATE private.admin_account SET enabled=true,disabled_at=NULL;
 INSERT INTO private.admin_session(id,owner_id,kind,cookie_digest,owner_epoch,expires_at,idle_until,aal,encrypted_tokens,key_id)
 VALUES(${quote(parent)},${quote(owner)},'session',${digest},0,now()+interval '1 hour',now()+interval '30 minutes',2,decode('00','hex'),'fixture');
 SELECT created_at FROM private.admin_session WHERE id=${quote(parent)};`);

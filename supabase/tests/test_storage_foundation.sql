@@ -19,7 +19,9 @@ DECLARE
     english uuid := gen_random_uuid();
     parent uuid := gen_random_uuid();
     proof uuid := gen_random_uuid();
+    cv_proof uuid := gen_random_uuid();
     project uuid := gen_random_uuid();
+    project_revision uuid := gen_random_uuid();
     operation uuid := gen_random_uuid();
     fp bytea;
     draft jsonb := '{"shared":{},"en":{},"id":{}}';
@@ -29,8 +31,13 @@ BEGIN
         OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet
         OR EXISTS (SELECT FROM auth.users) THEN RAISE EXCEPTION 'Expected empty disposable database'; END IF;
     INSERT INTO auth.users VALUES (auth_id);
-    INSERT INTO private.admin_account(id,auth_user_id,username_norm,enabled,disabled_at)
-        VALUES (actor,auth_id,'storagefixture',true,NULL);
+    INSERT INTO private.admin_account(id,auth_user_id,username_norm)
+        VALUES (actor,auth_id,'storagefixture');
+    IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema='private'
+        AND table_name='admin_account' AND column_name='locator_envelope') THEN
+        UPDATE private.admin_account SET locator_envelope=decode('01'||repeat('00',32),'hex'),locator_key_id='fixture';
+    END IF;
+    UPDATE private.admin_account SET enabled=true,disabled_at=NULL;
     INSERT INTO cms.entity(id,kind) VALUES (entity,'profile');
     INSERT INTO cms.revision(id,entity_id,version,state,schema_version,payload,actor_id)
         VALUES (sealed,entity,1,'draft',1,draft,actor);
@@ -159,29 +166,43 @@ BEGIN
         END;
     END LOOP;
 
-    INSERT INTO cms.entity(id,kind,slug) VALUES (project,'project','unpublished-fixture');
     INSERT INTO private.admin_session(id,owner_id,kind,cookie_digest,owner_epoch,expires_at,idle_until,aal,
         encrypted_tokens,key_id)
         VALUES(parent,actor,'session',sha256(uuid_send(parent)),0,now()+interval '1 hour',
             now()+interval '30 minutes',2,decode('00','hex'),'fixture');
-    -- Use the profile-only API with an otherwise valid action-bound proof for the project ID.
-    fp := api.profile_fingerprint('publish',project,editable,0,0,NULL,NULL);
+    fp := api.profile_fingerprint('publish',entity,editable,0,0,NULL,NULL);
     INSERT INTO private.admin_session(id,owner_id,kind,cookie_digest,owner_epoch,expires_at,
         proof_parent_id,proof_action,proof_target,proof_operation,proof_fingerprint,proof_verified_at)
-    VALUES(proof,actor,'step_up',sha256(uuid_send(proof)),0,now()+interval '4 minutes',
-        parent,'publish',project,operation,fp,now());
+    VALUES(cv_proof,actor,'step_up',sha256(uuid_send(cv_proof)),0,now()+interval '4 minutes',
+        parent,'publish',entity,operation,fp,now());
     BEGIN
-        SET LOCAL SESSION AUTHORIZATION cms_operation_login;
-        PERFORM api.profile_mutate('publish',parent,sha256(uuid_send(parent)),proof,operation,fp,
-            now(),now()+interval '4 minutes',gen_random_uuid(),project,editable,0,0,NULL,NULL);
-        RAISE EXCEPTION 'Non-profile publish succeeded';
-    EXCEPTION WHEN no_data_found THEN RAISE NOTICE 'PASS gap non-profile publication rejected';
-    END;
-    BEGIN
-        UPDATE private.admin_session SET proof_action='cv_activate' WHERE id=proof;
+        UPDATE private.admin_session SET proof_action='cv_activate' WHERE id=cv_proof;
         RAISE EXCEPTION 'Profile proof repurposed for CV action';
     EXCEPTION WHEN check_violation THEN RAISE NOTICE 'PASS 32 CV action rejected by proof scope';
     END;
+
+    IF to_regprocedure('private.guard_content_revision()') IS NOT NULL THEN
+        SET CONSTRAINTS ALL DEFERRED;
+        INSERT INTO cms.entity(id,kind,slug) VALUES (project,'project','unpublished-fixture');
+        INSERT INTO cms.revision(id,entity_id,version,state,schema_version,payload,actor_id)
+            VALUES(project_revision,project,1,'draft',1,
+                '{"shared":{},"en":{"title":"Fixture","summary":"Fixture"},"id":{"title":"Fixture","summary":"Fixture"}}',
+                actor);
+        INSERT INTO cms.publication_state(entity_id,draft_revision_id) VALUES (project,project_revision);
+        SET CONSTRAINTS ALL IMMEDIATE;
+        fp := api.profile_fingerprint('publish',project,editable,0,0,NULL,NULL);
+        INSERT INTO private.admin_session(id,owner_id,kind,cookie_digest,owner_epoch,expires_at,
+            proof_parent_id,proof_action,proof_target,proof_operation,proof_fingerprint,proof_verified_at)
+        VALUES(proof,actor,'step_up',sha256(uuid_send(proof)),0,now()+interval '4 minutes',
+            parent,'publish',project,operation,fp,now());
+        BEGIN
+            SET LOCAL SESSION AUTHORIZATION cms_operation_login;
+            PERFORM api.profile_mutate('publish',parent,sha256(uuid_send(parent)),proof,operation,fp,
+                now(),now()+interval '4 minutes',gen_random_uuid(),project,editable,0,0,NULL,NULL);
+            RAISE EXCEPTION 'Non-profile publish succeeded';
+        EXCEPTION WHEN no_data_found THEN RAISE NOTICE 'PASS gap non-profile publication rejected';
+        END;
+    END IF;
 END
 $fixture$;
 ROLLBACK;

@@ -17,9 +17,17 @@ END
 $guard$;
 
 INSERT INTO auth.users(id) VALUES ('87000000-0000-4000-8000-000000000001');
+SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema='private'
+    AND table_name='admin_account' AND column_name='locator_envelope') AS has_locator \gset
+\if :has_locator
+INSERT INTO private.admin_account(id,auth_user_id,username_norm,enabled,disabled_at,locator_envelope,locator_key_id)
+VALUES ('87000000-0000-4000-8000-000000000002','87000000-0000-4000-8000-000000000001',
+    'fixture_private_owner',true,NULL,decode('01'||repeat('00',32),'hex'),'fixture');
+\else
 INSERT INTO private.admin_account(id,auth_user_id,username_norm,enabled,disabled_at)
 VALUES ('87000000-0000-4000-8000-000000000002','87000000-0000-4000-8000-000000000001',
     'fixture_private_owner',true,NULL);
+\endif
 INSERT INTO private.admin_session(id,owner_id,kind,cookie_digest,owner_epoch,expires_at,idle_until,aal,
     encrypted_tokens,key_id)
 VALUES ('87000000-0000-4000-8000-000000000003','87000000-0000-4000-8000-000000000002','session',

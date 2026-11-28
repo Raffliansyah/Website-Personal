@@ -7,6 +7,9 @@ DECLARE
     item text;
     relation oid;
     runtime text;
+    allowed_columns text[];
+    expected_policy text;
+    cms_installed boolean := to_regprocedure('api.content_mutate(text,uuid,bytea,uuid,uuid,bytea,timestamp with time zone,timestamp with time zone,uuid,text,uuid,text,uuid,bigint,bigint,integer,integer,jsonb)') IS NOT NULL;
     roles text[] := ARRAY['projection_login','cms_operation_login','auth_session_login',
         'portfolio_cms_owner','portfolio_projection_owner','portfolio_auth_owner'];
 BEGIN
@@ -21,7 +24,20 @@ BEGIN
 
     FOREACH item IN ARRAY ARRAY['cms.media_asset','cms.revision_media','cms.cv_version','cms.cv_activation'] LOOP
         relation := to_regclass(item);
-        IF relation IS NULL OR EXISTS (SELECT FROM pg_policy WHERE polrelid=relation)
+        expected_policy := CASE item
+            WHEN 'cms.media_asset' THEN 'cms_media_read'
+            WHEN 'cms.cv_version' THEN 'cms_cv_version_read'
+            WHEN 'cms.cv_activation' THEN 'cms_cv_activation_read'
+            ELSE NULL END;
+        IF relation IS NULL
+            OR (NOT cms_installed AND EXISTS (SELECT FROM pg_policy WHERE polrelid=relation))
+            OR (cms_installed AND (
+                (expected_policy IS NULL AND EXISTS (SELECT FROM pg_policy WHERE polrelid=relation))
+                OR (expected_policy IS NOT NULL AND (
+                    (SELECT count(*) FROM pg_policy WHERE polrelid=relation)<>1
+                    OR NOT EXISTS (SELECT FROM pg_policy WHERE polrelid=relation AND polname=expected_policy
+                        AND polcmd='r' AND pg_get_expr(polqual,polrelid)='true'
+                        AND to_regrole('portfolio_cms_owner')::oid=ANY(polroles))))))
             OR EXISTS (SELECT FROM pg_class c, LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a
                         WHERE c.oid=relation AND a.grantee<>c.relowner)
             OR NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -29,9 +45,24 @@ BEGIN
             RAISE EXCEPTION 'Unexpected storage table policy, owner, or ACL: %',item;
         END IF;
         FOREACH runtime IN ARRAY roles || ARRAY['anon','authenticated','service_role'] LOOP
-            IF has_table_privilege(runtime,relation,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
-                OR has_any_column_privilege(runtime,relation,'SELECT,INSERT,UPDATE,REFERENCES') THEN
+            IF has_table_privilege(runtime,relation,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN') THEN
                 RAISE EXCEPTION 'Unexpected storage table access: % on %',runtime,item;
+            END IF;
+            IF cms_installed AND runtime='portfolio_cms_owner' AND item IN
+                ('cms.media_asset','cms.cv_version','cms.cv_activation') THEN
+                allowed_columns := CASE item
+                    WHEN 'cms.media_asset' THEN ARRAY['id','kind','state','permission_state','publication_eligible','mime_type','byte_size','created_at']
+                    WHEN 'cms.cv_version' THEN ARRAY['id','asset_id','locale_scope','version_label','created_at','archived_at']
+                    ELSE ARRAY['locale','cv_version_id','lock_version','activated_at','withdrawn_at'] END;
+                IF has_any_column_privilege(runtime,relation,'INSERT,UPDATE,REFERENCES')
+                    OR EXISTS (SELECT FROM information_schema.columns c
+                        WHERE c.table_schema=split_part(item,'.',1) AND c.table_name=split_part(item,'.',2)
+                            AND has_column_privilege(runtime,relation,c.column_name,'SELECT')
+                                IS DISTINCT FROM (c.column_name=ANY(allowed_columns))) THEN
+                    RAISE EXCEPTION 'Unexpected CMS storage column access: % on %',runtime,item;
+                END IF;
+            ELSIF has_any_column_privilege(runtime,relation,'SELECT,INSERT,UPDATE,REFERENCES') THEN
+                RAISE EXCEPTION 'Unexpected storage column access: % on %',runtime,item;
             END IF;
         END LOOP;
     END LOOP;
