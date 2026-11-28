@@ -12,7 +12,7 @@ const logoutPath = '/api/admin/v1/auth/logout'
 type LogRecord = Readonly<{
   requestId: string
   event: 'bff.request'
-  route: 'login' | 'session' | 'unknown'
+  route: 'login' | 'session' | 'mfa' | 'logout' | 'unknown'
   status: number
   durationMs: number
   environment: RuntimeConfig['environment'] | 'unconfigured'
@@ -45,7 +45,11 @@ export function createAuthHandler(
     try {
       const path = exactPath(request.url)
       if (path !== sessionPath && path !== loginPath && path !== logoutPath && path !== '/api/admin/v1/auth/mfa') throw new HttpError('NOT_FOUND')
-      route = path === sessionPath ? 'session' : 'login'
+      route =
+        path === sessionPath ? 'session' :
+        path === loginPath ? 'login' :
+        path === logoutPath ? 'logout' :
+        'mfa'
       if (config && runtime && config.authentication === 'enabled') {
         const method = path === sessionPath ? 'GET' : 'POST'
         if (request.method !== method) {

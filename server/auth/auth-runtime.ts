@@ -218,8 +218,50 @@ export function createAuthRuntime(pool: Pool, env: NodeJS.ProcessEnv = process.e
         try {
           const tokens = security.decryptProviderTokens({ bytes: flow.encrypted_tokens, keyId: flow.token_key_id },
             binding(flow, flow.flow_id, 'login'))
-          const result = await provider.verifyFactor(tokens.accessToken, factorId, challengeId, body.code)
-          const claims = await verified(result, flow.auth_user_id, 'aal2', providerSessionId)
+          console.info('[MFA] Starting provider verification')
+
+        const result = await provider.verifyFactor(
+            tokens.accessToken,
+            factorId,
+            challengeId,
+            body.code
+        ).catch((error: unknown) => {
+            console.warn('[MFA] Provider verification failed', {
+                kind: error instanceof SupabaseAuthProviderError
+                    ? error.kind
+                    : 'unexpected',
+            })
+
+            throw error
+        })
+
+        console.info('[MFA] Provider verification succeeded')
+
+        const diagnosticClaims = await provider.getVerifiedClaims(
+            result.accessToken
+        )
+
+        console.info('[MFA] Claims validation', {
+            responseUserMatches:
+                result.userId === flow.auth_user_id,
+            claimsUserMatches:
+                diagnosticClaims.userId === flow.auth_user_id,
+            assuranceLevel:
+                diagnosticClaims.assuranceLevel,
+            hasSessionId:
+                Boolean(diagnosticClaims.sessionId),
+            sessionIdMatches:
+                diagnosticClaims.sessionId === providerSessionId,
+        })
+
+        const claims = await verified(
+            result,
+            flow.auth_user_id,
+            'aal2',
+            providerSessionId
+        )
+
+        console.info('[MFA] Claims verification succeeded')
           const sessionId = randomUUID()
           const sessionToken = security.newOpaqueToken()
           const envelope = security.encryptProviderTokens({ ...pickTokens(result), expiresAt: claims.expiresAt },
