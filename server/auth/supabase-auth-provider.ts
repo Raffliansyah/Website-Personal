@@ -3,6 +3,7 @@ import { createPublicKey, verify as verifySignature, type JsonWebKey } from 'nod
 const projectRef = 'fmlbqctyuzasfrnvnmgr'
 const projectUrl = `https://${projectRef}.supabase.co`
 const maxResponseBytes = 64 * 1024
+const maxTotpEnrollmentResponseBytes = 2 * 1024 * 1024
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const keyIdPattern = /^[A-Za-z0-9._-]{1,128}$/
 const tokenPattern = /^[A-Za-z0-9._~-]{16,8192}$/
@@ -91,37 +92,82 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function readBoundedJson(response: Response): Promise<unknown> {
-  const declaredSize = Number(response.headers.get('content-length'))
-  if (Number.isFinite(declaredSize) && declaredSize > maxResponseBytes) {
+async function readBoundedJson(
+  response: Response,
+  maxBytes: number = maxResponseBytes,
+): Promise<unknown> {
+  const declaredSize = Number(
+    response.headers.get('content-length'),
+  )
+
+  if (
+    Number.isFinite(declaredSize) &&
+    declaredSize > maxBytes
+  ) {
     throw providerError('invalid_response')
   }
-  if (!response.body) throw providerError('invalid_response')
+
+  if (!response.body) {
+    throw providerError('invalid_response')
+  }
 
   const reader = response.body.getReader()
   const chunks: Buffer[] = []
   let size = 0
+
   try {
     while (true) {
       const { done, value } = await reader.read()
+
       if (done) break
+
       size += value.byteLength
-      if (size > maxResponseBytes) {
+
+      if (size > maxBytes) {
+        if (process.env.APP_ENV === 'hosted-development') {
+          console.warn('[Auth response size exceeded]', {
+            receivedBytes: size,
+            allowedBytes: maxBytes,
+          })
+        }
+
         await reader.cancel()
         throw providerError('invalid_response')
       }
+
       chunks.push(Buffer.from(value))
     }
   } catch (error) {
-    if (error instanceof SupabaseAuthProviderError) throw error
+    if (error instanceof SupabaseAuthProviderError) {
+      throw error
+    }
+
     throw providerError('unavailable')
   } finally {
     reader.releaseLock()
   }
+
+  if (
+    process.env.APP_ENV === 'hosted-development' &&
+    maxBytes === maxTotpEnrollmentResponseBytes
+  ) {
+    console.info('[MFA response size]', {
+      receivedBytes: size,
+      allowedBytes: maxBytes,
+    })
+  }
+
   try {
-    return parseJson(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
+    return parseJson(
+      new TextDecoder('utf-8', {
+        fatal: true,
+      }).decode(Buffer.concat(chunks)),
+    )
   } catch (error) {
-    if (error instanceof SupabaseAuthProviderError) throw error
+    if (error instanceof SupabaseAuthProviderError) {
+      throw error
+    }
+
     throw providerError('invalid_response')
   }
 }
@@ -364,32 +410,89 @@ export function createSupabaseAuthProvider(
     },
 
     async enrollTotp(accessToken: string): Promise<TotpEnrollment> {
-      if (typeof accessToken !== 'string' || !tokenPattern.test(accessToken)) {
+      if (
+        typeof accessToken !== 'string' ||
+        !tokenPattern.test(accessToken)
+      ) {
         throw providerError('credentials_rejected')
       }
+
       const response = await request('factors', 'POST', accessToken, {
         factor_type: 'totp',
         friendly_name: 'Portfolio Studio',
         issuer: 'Portfolio Studio',
       })
-      const value = await readBoundedJson(response)
-      if (!isRecord(value) || typeof value.id !== 'string' || !uuidPattern.test(value.id) ||
-          !isRecord(value.totp) ||
-          typeof value.totp.secret !== 'string' || !/^[A-Z2-7]{16,128}$/.test(value.totp.secret) ||
-          typeof value.totp.uri !== 'string' || value.totp.uri.length > 1024) {
+
+      const value = await readBoundedJson(response, maxTotpEnrollmentResponseBytes)
+
+      const validRecord = isRecord(value)
+      const validId =
+        validRecord &&
+        typeof value.id === 'string' &&
+        uuidPattern.test(value.id)
+
+      const totp = validRecord && isRecord(value.totp)
+        ? value.totp
+        : undefined
+
+      const validSecret =
+        typeof totp?.secret === 'string' &&
+        /^[A-Z2-7]{16,128}$/.test(totp.secret)
+
+      const validUri =
+        typeof totp?.uri === 'string' &&
+        totp.uri.length <= 1024
+
+      if (process.env.APP_ENV === 'hosted-development') {
+        console.info('[MFA enrollment response]', {
+          validRecord,
+          validId,
+          hasTotp: Boolean(totp),
+          validSecret,
+          validUri,
+        })
+      }
+
+      if (
+        !isRecord(value) ||
+        typeof value.id !== 'string' ||
+        !uuidPattern.test(value.id) ||
+        !isRecord(value.totp) ||
+        typeof value.totp.secret !== 'string' ||
+        !/^[A-Z2-7]{16,128}$/.test(value.totp.secret) ||
+        typeof value.totp.uri !== 'string' ||
+        value.totp.uri.length > 1024
+      ) {
         throw providerError('invalid_response')
       }
+
       let uri: URL
+
       try {
         uri = new URL(value.totp.uri)
       } catch {
         throw providerError('invalid_response')
       }
-      if (uri.protocol !== 'otpauth:' || uri.hostname !== 'totp' || uri.username || uri.password ||
-          uri.hash || uri.searchParams.get('secret') !== value.totp.secret ||
-          uri.searchParams.get('issuer') !== 'Portfolio Studio') {
+
+      const checks = {
+        validProtocol: uri.protocol === 'otpauth:',
+        validHostname: uri.hostname === 'totp',
+        noCredentials: !uri.username && !uri.password,
+        noHash: !uri.hash,
+        matchingSecret:
+          uri.searchParams.get('secret') === value.totp.secret,
+        matchingIssuer:
+          uri.searchParams.get('issuer') === 'Portfolio Studio',
+      }
+
+      if (process.env.APP_ENV === 'hosted-development') {
+        console.info('[MFA enrollment URI]', checks)
+      }
+
+      if (!Object.values(checks).every(Boolean)) {
         throw providerError('invalid_response')
       }
+
       return {
         factorId: value.id.toLowerCase(),
         secret: value.totp.secret,

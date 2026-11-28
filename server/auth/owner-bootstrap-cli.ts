@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
-import { createSupabaseAuthProvider } from '../auth/supabase-auth-provider.ts'
+import { createSupabaseAuthProvider, SupabaseAuthProviderError } from '../auth/supabase-auth-provider.ts'
 import { prepareOwnerRegistration } from '../auth/owner-bootstrap.ts'
 import { readAuthKeyring } from '../auth/auth-runtime.ts'
 import { createLocatorCrypto } from '../security/locator-crypto.ts'
@@ -52,7 +52,29 @@ async function main() {
   }
 }
 
-main().catch(() => {
-  process.stderr.write('Bootstrap stopped. Inspect the user and factor status in the approved Dashboard before retrying.\n')
+main().catch((error: unknown) => {
+  if (error instanceof SupabaseAuthProviderError) {
+    process.stderr.write(
+      `Bootstrap provider error: ${error.kind}\n`
+    )
+  }
+
+  if (error instanceof Error) {
+    const frames = (error.stack ?? '')
+      .split('\n')
+      .filter(line =>
+        /^\s+at\s/.test(line) &&
+        /(?:supabase-auth-provider|owner-bootstrap)\.ts:\d+:\d+/.test(line)
+      )
+
+    for (const frame of frames) {
+      process.stderr.write(`${frame.trim()}\n`)
+    }
+  }
+
+  process.stderr.write(
+    'Bootstrap stopped. Inspect the user and factor status in the approved Dashboard before retrying.\n'
+  )
+
   process.exitCode = 1
 })
