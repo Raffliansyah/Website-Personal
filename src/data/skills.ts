@@ -1,0 +1,16 @@
+export const techStack: readonly string[] = [
+  'Angular',
+  'React',
+  'TypeScript',
+  'JavaScript',
+  'HTML',
+  'CSS',
+  '.NET Core',
+  'C#',
+  'REST API',
+  'SQL Server',
+  'Oracle DB',
+  'Git',
+  'Postman',
+  'DBeaver',
+];

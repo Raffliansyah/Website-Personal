@@ -1,0 +1,78 @@
+.theme-switcher {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+}
+
+.theme-switcher legend {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.theme-switcher-option {
+  position: relative;
+  cursor: pointer;
+}
+
+.theme-switcher-option input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.theme-switcher-option span {
+  display: grid;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding-inline: var(--space-2);
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-medium);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-interface);
+}
+
+.theme-switcher-option input:hover + span {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+
+.theme-switcher-option input:active + span {
+  background: var(--color-accent-surface);
+  color: var(--color-accent-text);
+}
+
+.theme-switcher-option input:checked + span {
+  border-color: var(--color-primary-action-border);
+  background: var(--color-primary-action);
+  color: var(--color-on-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+}
+
+.theme-switcher-option input:checked:hover + span {
+  background: var(--color-primary-action-hover);
+}
+
+.theme-switcher-option input:checked:active + span {
+  background: var(--color-primary-action-active);
+}
+
+.theme-switcher-option input:focus-visible + span {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}

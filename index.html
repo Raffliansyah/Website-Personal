@@ -2,6 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (() => {
+        let preference;
+        try {
+          preference = localStorage.getItem('portfolio-v2-theme');
+        } catch {
+          // Storage can be unavailable in this browser context.
+        }
+
+        let theme = preference;
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = 'dark';
+          try {
+            theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          } catch {
+            // Keep the default when the system preference is unavailable.
+          }
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>portfolio-raffliansyah</title>
