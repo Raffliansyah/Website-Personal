@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import {
-  Activity, AlertCircle, ArrowDownWideNarrow, ArrowUpWideNarrow, BarChart3, Check,
+import { Activity, AlertCircle, ArrowDownWideNarrow, ArrowUpWideNarrow, BarChart3, Check,
   ChevronLeft, ChevronRight, CircleDashed, Clock3, FileUp, Plus, RefreshCw,
   Search, ShieldAlert, ShieldCheck, UploadCloud,
 } from 'lucide-react'
 import { Link } from 'react-router'
 import { useLocale } from '../i18n/useLocale'
-import { AdminApiError, listCmsContent, mutateCmsContent, readCmsContent, readCmsDashboard } from './admin-api'
-import type { CmsContentKind, CmsDashboard, CmsRecord } from './admin-api'
+import { useCmsDashboard } from './cms-dashboard-context'
+import { AdminApiError, listCmsContent, mutateCmsContent, readCmsContent } from './admin-api'
+import type { CmsContentKind, CmsRecord } from './admin-api'
 import { useAdminSession } from './admin-session'
 
 type PageKey =
@@ -396,25 +396,37 @@ function recordStatus(record: CmsRecord) {
 function DashboardPage() {
   const { locale } = useLocale()
   const t = copy[locale]
-  const [result, setResult] = useState<{ revision: number; dashboard?: CmsDashboard; error?: string }>()
-  const [revision, setRevision] = useState(0)
-  const currentResult = result?.revision === revision ? result : undefined
-  const dashboard = currentResult?.dashboard
-  const error = currentResult?.error ?? ''
-  const loading = currentResult === undefined
+  const {
+    dashboard,
+    loading,
+    error,
+    status,
+    refresh,
+  } = useCmsDashboard()
 
-  useEffect(() => {
-    let active = true
-    void readCmsDashboard().then(value => {
-      if (active) setResult({ revision, dashboard: value })
-    }).catch(reason => {
-      if (active) setResult({
-        revision,
-        error: reason instanceof Error ? reason.message : t.apiUnavailable,
-      })
-    })
-    return () => { active = false }
-  }, [revision, t.apiUnavailable])
+  const { refresh: refreshSession } = useAdminSession()
+
+  const connectionLabel = {
+    checking:
+      locale === 'id'
+        ? 'Memeriksa koneksi...'
+        : 'Checking connection...',
+
+    connected:
+      locale === 'id'
+        ? 'Terhubung'
+        : 'Connected',
+
+    disconnected:
+      locale === 'id'
+        ? 'Terputus'
+        : 'Not connected',
+
+    'session-expired':
+      locale === 'id'
+        ? 'Sesi berakhir'
+        : 'Session expired',
+  }[status]
 
   const cards = [
     { key: 'projects', label: locale === 'id' ? 'Proyek' : 'Projects', icon: BarChart3 },
@@ -427,9 +439,24 @@ function DashboardPage() {
     <div className="admin-page">
       <div className="admin-page-heading">
         <div><p className="admin-eyebrow">PORTFOLIO STUDIO</p><h1>{locale === 'id' ? 'Ringkasan' : 'Overview'}</h1><p>{t.overview}</p></div>
-        <span className="admin-live-pill is-unavailable"><span className="admin-status-dot is-muted" />{locale === 'id' ? 'Terputus' : 'Not connected'}</span>
+        <span
+          className={`admin-live-pill is-${status}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span
+            className={`admin-status-dot is-${status}`}
+            aria-hidden="true"
+          />
+
+          {connectionLabel}
+        </span>
       </div>
-      {error && <div className="admin-inline-notice" role="status"><AlertCircle size={17} /><span>{error || t.apiUnavailable}</span><button onClick={() => setRevision(value => value + 1)} type="button">{t.retry}</button></div>}
+      {error && <div className="admin-inline-notice" role="status"><AlertCircle size={17} /><span>{error || t.apiUnavailable}</span><button onClick={
+        status === 'session-expired'
+          ? refreshSession
+          : refresh
+      } type="button">{t.retry}</button></div>}
       <div className="admin-stats-grid">
         {cards.map(card => {
           const Icon = card.icon

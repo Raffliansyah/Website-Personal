@@ -6,6 +6,7 @@ import { readAdminSession, signIn, verifySignIn } from './admin-api'
 import type { AdminSession } from './admin-api'
 import { AdminSessionContext, useAdminSession } from './admin-session'
 import type { AdminSessionContextValue, SessionState } from './admin-session'
+import CmsDashboardProvider from './CmsDashboardProvider'
 import './admin.css'
 import { useLocale } from '../i18n/useLocale'
 import { useTheme } from '../theme/ThemeContext'
@@ -173,11 +174,18 @@ function ProtectedLayout() {
 
   return (
     <Suspense fallback={<main className="admin-standalone"><div className="admin-checking"><LoaderCircle className="admin-spin" size={22} /> Loading Portfolio Studio…</div></main>}>
-      <AdminShell>
-        <Suspense fallback={<div className="admin-page-skeleton" aria-busy="true" />}>
-          <Outlet />
-        </Suspense>
-      </AdminShell>
+      <CmsDashboardProvider>
+        <AdminShell>
+          <Suspense fallback={
+            <div
+              className="admin-page-skeleton"
+              aria-busy="true"
+            />
+          }>
+            <Outlet />
+          </Suspense>
+        </AdminShell>
+      </CmsDashboardProvider>
     </Suspense>
   )
 }

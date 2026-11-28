@@ -1443,3 +1443,45 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.admin-status-dot.is-connected {
+  background: #22c55e;
+  box-shadow: 0 0 0 4px rgb(34 197 94 / 12%);
+}
+
+.admin-status-dot.is-checking {
+  background: #94a3b8;
+  box-shadow: 0 0 0 4px rgb(148 163 184 / 12%);
+}
+
+.admin-status-dot.is-disconnected {
+  background: #ef4444;
+  box-shadow: 0 0 0 4px rgb(239 68 68 / 12%);
+}
+
+.admin-status-dot.is-session-expired {
+  background: #f59e0b;
+  box-shadow: 0 0 0 4px rgb(245 158 11 / 12%);
+}
+
+.admin-live-pill.is-connected {
+  color: #22c55e;
+  border-color: rgb(34 197 94 / 25%);
+  background: rgb(34 197 94 / 8%);
+}
+
+.admin-live-pill.is-checking {
+  color: #94a3b8;
+}
+
+.admin-live-pill.is-disconnected {
+  color: #ef4444;
+  border-color: rgb(239 68 68 / 25%);
+  background: rgb(239 68 68 / 8%);
+}
+
+.admin-live-pill.is-session-expired {
+  color: #f59e0b;
+  border-color: rgb(245 158 11 / 25%);
+  background: rgb(245 158 11 / 8%);
+}

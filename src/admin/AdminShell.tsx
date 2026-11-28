@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
-import {
-  Archive, Award, BriefcaseBusiness, Building2, ChevronDown, ChevronLeft, ChevronRight,
+import { Archive, Award, BriefcaseBusiness, Building2, ChevronDown, ChevronLeft, ChevronRight,
   Command, Contact, FileUser, FolderKanban, GraduationCap, LayoutDashboard, LogOut, Menu,
   Moon, Search, Settings2, ShieldCheck, Sun, UserRound, X, Zap,
 } from 'lucide-react'
+import { useCmsDashboard } from './cms-dashboard-context'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { useLocale } from '../i18n/useLocale'
 import { useTheme } from '../theme/ThemeContext'
@@ -75,6 +75,28 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const { locale, toggleLocale } = useLocale()
   const { preference, setPreference } = useTheme()
   const { csrf, refresh } = useAdminSession()
+  const { status } = useCmsDashboard()
+  const connectionLabel = {
+    checking:
+      locale === 'id'
+        ? 'Memeriksa API admin...'
+        : 'Checking admin API...',
+
+    connected:
+      locale === 'id'
+        ? 'API admin terhubung'
+        : 'Admin API connected',
+
+    disconnected:
+      locale === 'id'
+        ? 'API admin terputus'
+        : 'Admin API not connected',
+
+    'session-expired':
+      locale === 'id'
+        ? 'Sesi admin berakhir'
+        : 'Admin session expired',
+  }[status]
   const location = useLocation()
   const navigate = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
@@ -133,7 +155,19 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className="admin-sidebar-bottom">
-          <div className="admin-sidebar-status"><span className="admin-status-dot is-muted" /><span>{locale === 'id' ? 'API admin belum aktif' : 'Admin API not connected'}</span></div>
+          <div
+            className={`admin-sidebar-status is-${status}`}
+            role="status"
+            aria-live="polite"
+            title={connectionLabel}
+          >
+            <span
+              className={`admin-status-dot is-${status}`}
+              aria-hidden="true"
+            />
+
+            <span>{connectionLabel}</span>
+          </div>
           <button className="admin-collapse-button" onClick={() => setCollapsed(value => !value)} type="button">
             {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
             <span>{text.sidebar}</span>
